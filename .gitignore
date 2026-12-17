@@ -33,3 +33,4 @@ Thumbs.db
 
 # Testes e cobertura
 coverage/
+.test-dist/

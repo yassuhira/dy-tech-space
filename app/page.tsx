@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Fragment, ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 import AuthPanel from "@/components/AuthPanel";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
@@ -48,6 +48,14 @@ import {
   EMPTY_DASHBOARD_PREFS,
   normalizeDashboardPrefs,
 } from "@/lib/dashboard";
+import {
+  backupFileName,
+  buildBackup,
+  countBackup,
+  mergeBackup,
+  parseBackup,
+  type BackupCounts,
+} from "@/lib/backup";
 import {
   fetchGithubRepo,
   parseGithubRepo,
@@ -410,7 +418,7 @@ function normalizeState(raw: unknown): AppState | null {
  * na API do GitHub, sem token. Repositório privado, inexistente ou sem
  * rede mostra só o link, com aviso discreto — nunca pede token.
  */
-function GithubRepoCard({
+const GithubRepoCard = memo(function GithubRepoCard({
   repoRef,
   compact = false,
 }: {
@@ -470,7 +478,11 @@ function GithubRepoCard({
       )}
     </div>
   );
-}
+}, (prev, next) =>
+  prev.repoRef.owner === next.repoRef.owner &&
+  prev.repoRef.repo === next.repoRef.repo &&
+  prev.compact === next.compact,
+);
 
 export default function HomePage() {
   const [state, setState] = useState<AppState>(emptyState);
@@ -488,6 +500,16 @@ export default function HomePage() {
     null,
   );
   const [importing, setImporting] = useState(false);
+  const [backupCandidate, setBackupCandidate] = useState<{
+    state: AppState;
+    counts: BackupCounts;
+    exportedAt: string;
+    fileName: string;
+  } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNotice, setBackupNotice] = useState("");
+  const [backupError, setBackupError] = useState("");
+  const backupInputRef = useRef<HTMLInputElement>(null);
 
   const [spaceName, setSpaceName] = useState("");
   const [spaceDescription, setSpaceDescription] = useState("");
@@ -748,6 +770,118 @@ export default function HomePage() {
       window.localStorage.setItem(`${IMPORTED_KEY_PREFIX}${user.id}`, "1");
     }
     setImportCandidate(null);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Exportação e importação de backup (Sprint 6)                      */
+  /*                                                                   */
+  /* Exportar baixa um JSON com todos os dados. Importar primeiro     */
+  /* valida o arquivo e mostra o resumo; nada muda até a pessoa       */
+  /* escolher mesclar (não apaga nada) ou substituir (apaga os dados  */
+  /* atuais, só após confirmação explícita).                           */
+  /* ---------------------------------------------------------------- */
+
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(buildBackup(state), null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = backupFileName();
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setBackupError("");
+    setBackupNotice(
+      "Backup exportado. Guarde o arquivo num lugar seguro: ele contém todos os seus dados.",
+    );
+  }
+
+  async function readBackupFile(file: File) {
+    setBackupNotice("");
+    setBackupError("");
+    setBackupCandidate(null);
+    if (file.size > 10 * 1024 * 1024) {
+      setBackupError("Este arquivo é grande demais para um backup do DY Tech Space (limite de 10 MB). Nada foi importado.");
+      return;
+    }
+    try {
+      const parsed = parseBackup(await file.text());
+      if (!parsed.ok) {
+        setBackupError(parsed.error);
+        return;
+      }
+      setBackupCandidate({
+        state: parsed.state,
+        counts: parsed.counts,
+        exportedAt: parsed.exportedAt,
+        fileName: file.name,
+      });
+    } catch {
+      setBackupError("Não foi possível ler este arquivo. Tente de novo com o JSON exportado pelo app.");
+    }
+  }
+
+  async function applyBackup(mode: "merge" | "replace") {
+    if (!backupCandidate || backupBusy) return;
+    const imported = backupCandidate.state;
+    if (mode === "replace") {
+      const current = countBackup(state);
+      const confirmed = window.confirm(
+        `Substituir tudo pelo backup?\n\nOs dados atuais (${current.spaces} espaço(s), ${current.tasks} item(ns), ${current.notes} nota(s)) serão apagados e trocados pelos do arquivo.\n\nSe ainda não exportou um backup dos dados atuais, cancele e exporte antes.`,
+      );
+      if (!confirmed) return;
+    }
+    setBackupBusy(true);
+    setBackupError("");
+    setBackupNotice("");
+    try {
+      if (cloudMode) {
+        if (!user) throw new Error("Entre na sua conta para importar o backup.");
+        const oldSpaceIds = state.spaces.map((space) => space.id);
+        // Importa primeiro, com ids novos: se algo falhar no meio, os
+        // dados atuais continuam intactos.
+        await cloud.importLocalState(user.id, {
+          ...imported,
+          dashboardPrefs:
+            mode === "merge" ? state.dashboardPrefs : imported.dashboardPrefs,
+        });
+        if (mode === "replace") {
+          for (const spaceId of oldSpaceIds) {
+            await cloud.deleteSpace(spaceId);
+          }
+        }
+        setState(await cloud.fetchCloudState());
+      } else if (mode === "merge") {
+        setState((current) => mergeBackup(current, imported, uid));
+      } else {
+        setState(imported);
+      }
+      setBackupCandidate(null);
+      setView("dashboard");
+      setBackupNotice(
+        mode === "merge"
+          ? "Backup mesclado: os registros do arquivo entraram como cópias e nada do que já existia foi apagado."
+          : "Backup restaurado: os dados atuais foram substituídos pelos do arquivo.",
+      );
+    } catch (err) {
+      setBackupError(
+        err instanceof Error
+          ? `Não foi possível importar o backup. ${err.message}`
+          : "Não foi possível importar o backup. Tente de novo.",
+      );
+      if (cloudMode) {
+        try {
+          setState(await cloud.fetchCloudState(state.selectedSpaceId));
+        } catch {
+          // Mantém a tela atual junto do aviso de erro.
+        }
+      }
+    } finally {
+      setBackupBusy(false);
+    }
   }
 
   const selectedSpace =
@@ -3103,6 +3237,9 @@ export default function HomePage() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#conteudo-principal">
+        Pular para o conteúdo
+      </a>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
@@ -3185,6 +3322,104 @@ export default function HomePage() {
             className: "space-form",
           })}
 
+        <section className="backup-box" aria-label="Backup dos dados">
+          <h2>Backup</h2>
+          <p>
+            Exporte todos os dados em JSON ou restaure um backup. Mesclar
+            não apaga nada; substituir só acontece com a sua confirmação.
+          </p>
+          <div className="backup-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={exportBackup}
+              disabled={backupBusy}
+            >
+              Exportar backup
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => backupInputRef.current?.click()}
+              disabled={backupBusy}
+            >
+              Importar backup
+            </button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              aria-label="Escolher arquivo de backup em JSON"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void readBackupFile(file);
+              }}
+            />
+          </div>
+          {backupNotice && (
+            <p className="backup-message backup-ok" role="status">
+              {backupNotice}
+            </p>
+          )}
+          {backupError && (
+            <p className="backup-message backup-error" role="alert">
+              {backupError}
+            </p>
+          )}
+          {backupCandidate && (
+            <div className="backup-candidate">
+              <p>
+                <strong>{backupCandidate.fileName}</strong>
+                {backupCandidate.exportedAt
+                  ? `, exportado em ${formatDueDate(backupCandidate.exportedAt.slice(0, 10))}`
+                  : ""}
+                : {backupCandidate.counts.spaces} espaço(s),{" "}
+                {backupCandidate.counts.projects} projeto(s),{" "}
+                {backupCandidate.counts.tasks} item(ns),{" "}
+                {backupCandidate.counts.plans} trilha(s) com{" "}
+                {backupCandidate.counts.studyItems} item(ns) de estudo,{" "}
+                {backupCandidate.counts.sessions} sessão(ões),{" "}
+                {backupCandidate.counts.snippets} snippet(s) e{" "}
+                {backupCandidate.counts.notes} nota(s).
+              </p>
+              <p>
+                <strong>Mesclar</strong> adiciona cópias do arquivo e mantém
+                tudo o que já existe, inclusive a personalização atual.{" "}
+                <strong>Substituir tudo</strong> apaga os dados atuais e
+                restaura os do arquivo, com a personalização dele.
+              </p>
+              <div className="backup-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => void applyBackup("merge")}
+                  disabled={backupBusy}
+                >
+                  {backupBusy ? "Importando..." : "Mesclar (recomendado)"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button backup-danger"
+                  onClick={() => void applyBackup("replace")}
+                  disabled={backupBusy}
+                >
+                  Substituir tudo
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setBackupCandidate(null)}
+                  disabled={backupBusy}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
         {cloudMode ? (
           <div className="user-box">
             <span className="user-email" title={user?.email}>
@@ -3214,7 +3449,7 @@ export default function HomePage() {
         )}
       </aside>
 
-      <main className="main-content">
+      <main className="main-content" id="conteudo-principal" tabIndex={-1}>
         {cloudError && (
           <div className="cloud-banner cloud-banner-error" role="alert">
             <p>{cloudError}</p>
@@ -3330,10 +3565,12 @@ export default function HomePage() {
                 }}
                 placeholder="Buscar em tudo: itens, notas, snippets..."
                 aria-label="Buscar em todos os espaços"
+                aria-expanded={normalizeSearchText(globalSearch).length >= 2}
+                aria-controls="resultados-busca-global"
               />
             </label>
             {normalizeSearchText(globalSearch).length >= 2 && (
-              <div className="global-results" role="listbox" aria-label="Resultados da busca global">
+              <div className="global-results" id="resultados-busca-global" role="region" aria-label="Resultados da busca global">
                 {globalResults.length === 0 ? (
                   <p className="global-empty">
                     Nada encontrado para “{globalSearch.trim()}” em nenhum
@@ -3359,13 +3596,39 @@ export default function HomePage() {
               </div>
             )}
           </div>
-          <div className="view-tabs" role="tablist" aria-label="Áreas do app">
+          <div
+            className="view-tabs"
+            role="tablist"
+            aria-label="Áreas do app"
+            onKeyDown={(event) => {
+              const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+              if (!keys.includes(event.key)) return;
+              event.preventDefault();
+              const current = VIEW_TABS.findIndex((tab) => tab.view === view);
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? VIEW_TABS.length - 1
+                    : (current +
+                        (event.key === "ArrowRight" ? 1 : -1) +
+                        VIEW_TABS.length) %
+                      VIEW_TABS.length;
+              setView(VIEW_TABS[next].view);
+              const buttons =
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  '[role="tab"]',
+                );
+              buttons[next]?.focus();
+            }}
+          >
             {VIEW_TABS.map((tab) => (
               <button
                 key={tab.view}
                 type="button"
                 role="tab"
                 aria-selected={view === tab.view}
+                tabIndex={view === tab.view ? 0 : -1}
                 className={view === tab.view ? "active" : ""}
                 onClick={() => setView(tab.view)}
               >

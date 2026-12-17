@@ -1,8 +1,19 @@
 # DY Tech Space
 
-O **DY Tech Space** é um aplicativo web instalável (PWA) de organização pessoal, inspirado no conceito de ferramentas de gestão de projetos como o Azure DevOps, mas pensado para uso individual e para qualquer área da vida — não apenas programação.
+> Um **Azure DevOps pessoal**: aplicativo web instalável (PWA) para organizar projetos, tarefas, estudos e conhecimento em espaços personalizáveis — para qualquer área da vida, não apenas programação.
 
-A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer área — estudos, projetos, trabalho, vida pessoal ou o que a pessoa quiser — cada um com suas abas de trabalho: visão geral, backlog, projetos, board, estudos, notas e snippets, com busca global no topo. Não há ambiente predefinido: o app começa totalmente vazio e a pessoa cria o primeiro espaço do jeito dela.
+O DY Tech Space nasceu como projeto de portfólio e uso diário, construído em sprints com aprovação entre cada entrega. A ideia central é simples: **o app começa totalmente vazio**. Não existe ambiente predefinido, espaço de exemplo nem dashboard montado — a pessoa cria o primeiro espaço do jeito dela, liga só os widgets que quiser na Visão geral e organiza cada área com as próprias abas de trabalho.
+
+**Destaques**
+
+- **Espaços personalizáveis** para estudos, projetos, trabalho ou vida pessoal, cada um com Visão geral, Backlog, Projetos, Board, Estudos, Notas e Snippets.
+- **Backlog estilo Azure DevOps**, com tipos de item, tags, prioridades, prazos, busca, filtros e **sprints semanais** — itens abertos de semanas passadas passam sozinhos para a semana atual.
+- **Estudos avançados**: trilhas com meta semanal, link de material, sessões registradas, revisões programadas e gráficos de progresso.
+- **Notas em Markdown** com renderização segura (sem HTML cru) e **busca global** em todos os espaços, sem diferenciar acento.
+- **Dashboard personalizável** que começa zerado, tarefas recorrentes, lembretes ao abrir o app e cartões de repositórios públicos do GitHub, sem token.
+- **Conta e sincronização** com Supabase (login + Postgres com Row Level Security) ou **modo local** sem nenhuma conta, salvando no navegador.
+- **Backup em JSON** com exportação completa e importação validada, mesclando sem apagar nada ou substituindo com confirmação explícita.
+- **PWA responsivo** em português, visual escuro, instalável no Android e no PC, com testes automatizados da lógica principal.
 
 ## Funcionalidades atuais
 
@@ -23,6 +34,7 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer áre
 - **Snippets aprimorados (Sprint 4):** biblioteca por espaço com título, linguagem, código, anotação e **tags**, **edição completa**, filtros por linguagem e por tag além da busca (sem acento/caixa) e botão para copiar.
 - **Links organizados (Sprint 4):** cada nota pode guardar um link útil validado (http/https), aberto em nova aba pelo botão na nota; projetos e itens de estudo já tinham os seus links. **Anexos de arquivo ficam fora por enquanto**: eles exigiriam um serviço de armazenamento (storage) e entram como limitação explícita desta versão.
 - **Busca global (Sprint 4):** campo no topo do app que procura em **todos os espaços** — itens do backlog, projetos, trilhas e itens de estudo, notas e snippets — sem diferenciar acento ou maiúsculas, agrupando os resultados por tipo com o nome do espaço. Ao clicar, o app troca para o espaço e a aba certos, abre a nota (quando é nota) e destaca o item encontrado.
+- **Exportação e backup (Sprint 6):** na barra lateral, **Exportar backup** baixa um JSON com todos os dados (espaços, projetos, itens, trilhas e seus itens, sessões, notas, snippets e a personalização da Visão geral), com a data no nome do arquivo. **Importar backup** valida o arquivo, mostra o resumo do conteúdo e só então pergunta: **mesclar** (adiciona cópias com ids novos e não apaga nada, mantendo a personalização atual) ou **substituir tudo** (apaga os dados atuais e restaura os do arquivo, incluindo a personalização dele, sempre com confirmação explícita). Arquivo inválido é recusado com mensagem amigável, sem tocar nos dados. Funciona nos modos local e nuvem — na nuvem, a importação grava primeiro com ids novos, então uma falha no meio não apaga o que já existia.
 - **PWA:** manifesto, ícones e service worker básico para instalação e cache do app shell. Publicado com HTTPS (Netlify), pode ser instalado no Android e no PC.
 - **Interface responsiva:** pensada para PC e celular, em português e com visual escuro.
 
@@ -45,6 +57,8 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer áre
 2. Abra o arquivo [`supabase/schema.sql`](supabase/schema.sql) deste repositório, copie o conteúdo inteiro, cole no editor e clique em **Run**.
 3. Deve aparecer uma mensagem de sucesso. O script cria as tabelas `spaces`, `projects`, `tasks`, `study_plans`, `study_items`, `study_sessions`, `snippets`, `notes` e `user_preferences` (já com as colunas das Sprints 2, 3, 4 e 5: tipo, tags, sprint, recorrência e data de conclusão dos itens; meta semanal, material, revisão e sessões de estudo; tags dos snippets e a tabela de notas; preferências do dashboard), com índices e Row Level Security para cada usuário só acessar os próprios dados. Ele pode ser rodado de novo sem quebrar nada.
 
+> **Atualizando da Sprint 5 para a Sprint 6 (v1.0.0):** não há script SQL novo. Testes, backup, acessibilidade e polimento não mudam o banco; basta publicar a versão nova.
+>
 > **Atualizando da Sprint 4 para a Sprint 5:** quem já tinha o banco criado não precisa recriar nada. Antes de publicar/testar a versão 0.6.0, rode o arquivo [`supabase/sprint-5.sql`](supabase/sprint-5.sql) no **SQL Editor** do Supabase (cole o conteúdo inteiro e clique em **Run**). Ele adiciona as colunas `recurrence` e `completed_at` à tabela `tasks` e cria a tabela `user_preferences` das preferências do dashboard, com Row Level Security, sem apagar nenhum dado, e pode ser rodado mais de uma vez. Se a versão nova for publicada antes desse passo, o app continua abrindo normalmente e os itens salvam como antes, mas a recorrência, a data de conclusão e a personalização do dashboard só persistem na nuvem depois que o script for rodado.
 >
 > **Atualizando da Sprint 3 para a Sprint 4:** quem já tinha o banco criado não precisa recriar nada. Antes de publicar/testar a versão 0.5.0, rode o arquivo [`supabase/sprint-4.sql`](supabase/sprint-4.sql) no **SQL Editor** do Supabase (cole o conteúdo inteiro e clique em **Run**). Ele cria a tabela `notes` das notas/wiki e adiciona a coluna `tags` aos snippets, com Row Level Security, sem apagar nenhum dado, e pode ser rodado mais de uma vez. Se a versão nova for publicada antes desse passo, o app continua abrindo normalmente e os snippets salvam sem as tags, mas criar nota avisa que falta rodar o script.
@@ -89,6 +103,20 @@ A partir daí, cada `git push` na branch principal publica uma nova versão auto
 Depois de instalar, entre com a mesma conta nos dois aparelhos: os dados são os mesmos, sincronizados pelo banco.
 
 > Observação do plano gratuito do Supabase: projetos gratuitos podem ser pausados após cerca de uma semana sem uso. Os dados não são apagados; basta abrir o painel do Supabase e reativar o projeto.
+
+## Testes automatizados
+
+A lógica principal (sprints semanais, passagem automática, recorrência, estudos e revisões, Markdown seguro, busca sem acento, preferências do dashboard, parse de URL do GitHub e exportação/importação de backup) tem testes com o runner nativo do Node, sem dependência nova. No **CMD**, na pasta do projeto:
+
+```bat
+npm test
+```
+
+O comando compila os módulos puros e os testes de `tests/` para `.test-dist/` e roda a suíte. Para conferir os tipos do projeto inteiro:
+
+```bat
+npm run typecheck
+```
 
 ## Como rodar localmente no Windows
 
@@ -159,7 +187,24 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - ✅ **Sprint 3 — Planos de estudo avançados:** trilhas com materiais por link, meta semanal em minutos, registro de sessões com atalhos, revisões programadas (1, 7, 30 dias ou data livre, com seção de vencidas/hoje) e gráficos de progresso em CSS (últimos 7 dias, semana contra a meta e sequência de dias). Bancos da Sprint 2 precisam rodar `supabase/sprint-3.sql` uma vez (veja a seção de publicação).
 - ✅ **Sprint 4 — Wiki, notas e snippets:** páginas de notas por espaço em Markdown com editor Escrever/Visualizar e renderização segura sem HTML cru, tags, link útil e notas fixadas; snippets com edição completa, tags e filtros por linguagem/tag; busca global em todos os espaços, sem acento/caixa, com navegação para o espaço e a aba do resultado. Anexos de arquivo ficaram fora (exigiriam storage). Bancos da Sprint 3 precisam rodar `supabase/sprint-4.sql` uma vez (veja a seção de publicação).
 - ✅ **Sprint 5 — Dashboard personalizável e automações:** Visão geral por widgets configuráveis (mostrar/ocultar e reordenar seções e cartões de métrica, preferência salva na conta ou no navegador), tarefas recorrentes (diária, semanal, mensal) com criação automática da próxima ocorrência ao concluir, painel de lembretes com notificação ao abrir o app (no máximo um resumo por dia, sem push com o app fechado), gráficos de itens concluídos por dia e por status e integração de leitura com o GitHub (dados públicos do repositório, sem token; privado mostra só o link). Bancos da Sprint 4 precisam rodar `supabase/sprint-5.sql` uma vez (veja a seção de publicação).
-- **Sprint 6 — Polimento e v1.0:** testes automatizados, acessibilidade, desempenho, exportação e backup dos dados e README de portfólio.
+- ✅ **Sprint 6 — Polimento e v1.0:** testes automatizados com o runner nativo do Node (`npm test`), exportação e importação de backup em JSON com validação e modos mesclar/substituir, revisão de acessibilidade (foco visível, navegação das abas por setas, alvos de toque de 44px, contraste de textos secundários, `prefers-reduced-motion` e link para pular ao conteúdo), ajustes de desempenho e README de portfólio. Sem script SQL novo: o banco não mudou nesta sprint.
+
+### Ideias futuras (opcionais)
+
+- **Mentor de IA** como módulo opcional, dependente de decisão sobre provedor, chave e custo — a base de organização não depende dele.
+- **Notificações push com o app fechado**, com servidor de notificações próprio (hoje o lembrete dispara ao abrir o app).
+- **Anexos de arquivo** nas notas, com serviço de armazenamento (storage).
+- Arrastar e soltar no board, sincronização em tempo real entre aparelhos abertos e histórico mensal de estudos.
+
+## Limitações conhecidas
+
+- Sem IA, mentor ou chat nesta versão, por decisão de produto.
+- Lembretes disparam ao abrir o app (no máximo um resumo por dia e por aparelho); não há push com o app fechado.
+- A integração com o GitHub é só leitura de dados públicos, sem token: repositório privado mostra apenas o link.
+- Notas não têm anexos de arquivo, e o Markdown é limitado de propósito (sem tabelas, imagens nem HTML embutido).
+- Não há sincronização em tempo real entre aparelhos abertos ao mesmo tempo; a gravação é por ação, com recarregamento em caso de falha.
+- O board move itens por botões, sem arrastar e soltar.
+- No plano gratuito do Supabase, o projeto pode pausar após cerca de uma semana sem uso (os dados não são apagados) e os e-mails de confirmação são limitados.
 
 ## Tecnologias
 
@@ -169,6 +214,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - CSS próprio, sem framework visual pesado
 - PWA com manifesto e service worker
 - Modo local com `localStorage` quando a nuvem não está configurada
+- Testes com o runner nativo do Node (`node:test`), sem framework de teste externo
 
 ## Licença
 

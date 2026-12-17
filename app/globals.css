@@ -2893,3 +2893,134 @@ input[type="checkbox"]:focus-visible {
     width: 100%;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Sprint 6: backup, acessibilidade e polimento                        */
+/* ------------------------------------------------------------------ */
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--panel-strong);
+  color: var(--text);
+  font-weight: 800;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+.backup-box {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgb(13 22 38 / 65%);
+}
+
+.backup-box h2 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.backup-box p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backup-actions .primary-button,
+.backup-actions .secondary-button {
+  flex: 1 1 auto;
+}
+
+.backup-danger {
+  border-color: rgb(251 113 133 / 55%);
+  color: #fda4af;
+}
+
+.backup-message {
+  margin: 12px 0 0 !important;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+}
+
+.backup-ok {
+  border: 1px solid rgb(52 211 153 / 45%);
+  background: rgb(6 40 32 / 55%);
+  color: #a7f3d0 !important;
+}
+
+.backup-error {
+  border: 1px solid rgb(251 113 133 / 55%);
+  background: rgb(69 10 22 / 55%);
+  color: #fecdd3 !important;
+}
+
+.backup-candidate {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.backup-candidate strong {
+  color: var(--text);
+}
+
+/* Alvos de toque confortáveis no celular (mínimo de 44px). */
+.icon-button {
+  width: 44px;
+  height: 44px;
+}
+
+.delete-space {
+  width: 44px;
+  min-height: 44px;
+}
+
+.delete-button {
+  width: 44px;
+  height: 44px;
+}
+
+.view-tabs button {
+  min-height: 44px;
+}
+
+.reset-button {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--muted);
+}
+
+.local-note {
+  color: var(--muted);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #93a7c4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
