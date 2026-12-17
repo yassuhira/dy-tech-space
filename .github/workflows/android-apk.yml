@@ -1,0 +1,148 @@
+name: App Android (APK)
+
+# Gera o APK do app Android (TWA/Bubblewrap) na nuvem e publica nas Releases.
+# Formas de disparar:
+#   1. Manual: aba Actions > "App Android (APK)" > Run workflow.
+#   2. Tag: enviar uma tag no formato android-v1.0.0.
+#
+# Segredos necessários (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_PASSWORD  senha da chave de assinatura (obrigatório;
+#                              criada pelo mantenedor, nunca fica no código)
+#   ANDROID_KEY_PASSWORD       senha da chave interna (opcional; se vazio,
+#                              usa a mesma de ANDROID_KEYSTORE_PASSWORD)
+#   ANDROID_KEYSTORE_BASE64    keystore em base64 (obrigatório a partir do
+#                              segundo build; no primeiro, se estiver vazio,
+#                              uma chave nova é gerada e entregue como
+#                              artefato temporário para ser guardada e
+#                              cadastrada aqui — atualizações futuras PRECISAM
+#                              da mesma chave)
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "android-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Android e publicar Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CI: "true"
+      BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Instalar JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes do SDK e aceitar licenças
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Apontar o Bubblewrap para o JDK e o SDK (sem perguntas)
+        run: |
+          mkdir -p ~/.bubblewrap
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
+          # O validador do Bubblewrap procura tools/ ou bin/ na raiz do SDK;
+          # o SDK moderno usa cmdline-tools/latest/bin. O link satisfaz a
+          # conferência sem alterar o SDK de verdade.
+          ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin" || true
+
+      - name: Preparar a chave de assinatura
+        id: signing
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$BUBBLEWRAP_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Falta o segredo ANDROID_KEYSTORE_PASSWORD. Crie em Settings > Secrets and variables > Actions com uma senha forte inventada por você e rode o workflow de novo."
+            exit 1
+          fi
+          if [ -z "$BUBBLEWRAP_KEY_PASSWORD" ]; then
+            echo "BUBBLEWRAP_KEY_PASSWORD=$BUBBLEWRAP_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            export BUBBLEWRAP_KEY_PASSWORD="$BUBBLEWRAP_KEYSTORE_PASSWORD"
+          fi
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android.keystore
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "Usando a chave de assinatura guardada nos Secrets."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 vazio: gerando uma chave de assinatura NOVA. Baixe o artefato 'guardar-chave-android' ao fim deste build, guarde o arquivo em local seguro e cadastre o conteúdo dele em base64 no segredo ANDROID_KEYSTORE_BASE64. Sem a mesma chave, atualizações futuras não instalam por cima."
+            keytool -genkeypair -v \
+              -keystore android.keystore \
+              -alias dy-tech-space \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" \
+              -keypass "$BUBBLEWRAP_KEY_PASSWORD" \
+              -dname "CN=DY Tech Space, OU=DY, O=DY Tech Space, L=Brasil, ST=Brasil, C=BR"
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mostrar a fingerprint SHA-256 da chave (para o assetlinks.json)
+        working-directory: android
+        run: |
+          FINGERPRINT=$(keytool -list -v -keystore android.keystore -alias dy-tech-space -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" | grep -i "SHA256:" | head -1 | sed 's/.*SHA256: *//')
+          echo "Fingerprint SHA-256 da chave de assinatura:"
+          echo "$FINGERPRINT"
+          {
+            echo "## Fingerprint para o assetlinks.json"
+            echo ""
+            echo "Cole este valor em \`public/.well-known/assetlinks.json\`, no lugar do placeholder, e publique o site de novo. Sem isso o app abre com a barra de endereço do navegador visível."
+            echo ""
+            echo "\`$FINGERPRINT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gerar o projeto Android a partir do twa-manifest.json
+        working-directory: android
+        run: npx --yes @bubblewrap/cli@^1 update --skipVersionUpgrade
+
+      - name: Build do APK assinado
+        working-directory: android
+        run: npx --yes @bubblewrap/cli@^1 build --skipPwaValidation
+
+      - name: Preparar o arquivo do APK
+        run: |
+          ls -la android/*.apk
+          cp android/app-release-signed.apk DY-Tech-Space-Android-v1.0.0.apk
+
+      - name: Guardar a chave nova (só no primeiro build)
+        if: steps.signing.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardar-chave-android
+          path: android/android.keystore
+          retention-days: 1
+
+      - name: Publicar o APK nas Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="android-v1.0.0"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" DY-Tech-Space-Android-v1.0.0.apk --clobber
+          else
+            gh release create "$TAG" DY-Tech-Space-Android-v1.0.0.apk \
+              --title "DY Tech Space para Android v1.0.0" \
+              --notes "APK do aplicativo Android do DY Tech Space, para instalar fora da Play Store.
+
+          Baixe o arquivo **DY-Tech-Space-Android-v1.0.0.apk** no celular, abra o arquivo e permita a instalação quando o Android perguntar (é esperado fora da Play Store). O app abre o DY Tech Space publicado, com a mesma conta e os mesmos dados do site e do PC, e precisa de internet para funcionar."
+          fi
