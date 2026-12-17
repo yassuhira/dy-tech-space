@@ -98,7 +98,24 @@ export interface Snippet {
   language: string;
   code: string;
   note: string;
+  /** Tags livres do snippet (Sprint 4). */
+  tags: string[];
   createdAt: string;
+}
+
+/** Página de nota/wiki do espaço, em Markdown (Sprint 4). */
+export interface Note {
+  id: string;
+  spaceId: string;
+  title: string;
+  /** Conteúdo em Markdown (renderizado com segurança, sem HTML cru). */
+  content: string;
+  tags: string[];
+  /** Link útil opcional (http/https); "" quando não há. */
+  link: string;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AppState {
@@ -108,5 +125,6 @@ export interface AppState {
   plans: StudyPlan[];
   sessions: StudySession[];
   snippets: Snippet[];
+  notes: Note[];
   selectedSpaceId: string;
 }

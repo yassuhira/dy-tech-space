@@ -12,6 +12,7 @@ import {
 } from "./study";
 import type {
   AppState,
+  Note,
   Project,
   ProjectStatus,
   Snippet,
@@ -118,7 +119,22 @@ interface SnippetRow {
   language: string;
   code: string;
   note: string;
+  // Coluna da Sprint 4: opcional na leitura para o app continuar abrindo
+  // mesmo se supabase/sprint-4.sql ainda não tiver sido rodado no banco.
+  tags?: string[] | null;
   created_at: string;
+}
+
+interface NoteRow {
+  id: string;
+  space_id: string;
+  title: string;
+  content: string;
+  tags: string[] | null;
+  link: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 /* Tradução banco -> app ---------------------------------------------- */
@@ -174,7 +190,22 @@ function snippetFromRow(row: SnippetRow): Snippet {
     language: row.language,
     code: row.code,
     note: row.note,
+    tags: normalizeTags(row.tags),
     createdAt: row.created_at,
+  };
+}
+
+function noteFromRow(row: NoteRow): Note {
+  return {
+    id: row.id,
+    spaceId: row.space_id,
+    title: row.title,
+    content: row.content ?? "",
+    tags: normalizeTags(row.tags),
+    link: normalizeMaterialUrl(row.link),
+    pinned: row.pinned === true,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at ?? row.created_at,
   };
 }
 
@@ -291,7 +322,23 @@ function snippetToRow(userId: string, snippet: Snippet) {
     language: snippet.language,
     code: snippet.code,
     note: snippet.note,
+    tags: snippet.tags,
     created_at: snippet.createdAt,
+  };
+}
+
+function noteToRow(userId: string, note: Note) {
+  return {
+    id: note.id,
+    user_id: userId,
+    space_id: note.spaceId,
+    title: note.title,
+    content: note.content,
+    tags: note.tags,
+    link: note.link || null,
+    pinned: note.pinned,
+    created_at: note.createdAt,
+    updated_at: note.updatedAt,
   };
 }
 
@@ -365,6 +412,44 @@ function warnMissingSprint3() {
   );
 }
 
+/**
+ * Compatibilidade com banco ainda sem a Sprint 4 (tabela notes e coluna
+ * tags dos snippets). A ordem certa é rodar supabase/sprint-4.sql ANTES
+ * de publicar esta versão. Sem o script, a leitura continua funcionando
+ * (notas vêm vazias e snippets sem tags), snippet salva sem as tags e
+ * nota não tem equivalente antigo: ela não salva e o erro orienta a
+ * rodar o script, sem deixar nota fantasma na tela.
+ */
+function isMissingNotesTable(error: { message: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message.toLowerCase();
+  return (message.includes("notes") && message.includes("schema cache")) ||
+    message.includes('relation "public.notes"') ||
+    message.includes("could not find the table");
+}
+
+function isMissingSnippetTags(error: { message: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("tags") &&
+    (message.includes("snippets") || message.includes("column"))
+  );
+}
+
+function warnMissingSprint4() {
+  console.warn(
+    "Banco sem a Sprint 4: rode supabase/sprint-4.sql no SQL Editor do Supabase para notas e tags de snippets serem salvos.",
+  );
+}
+
+function missingNotesError(): Error {
+  warnMissingSprint4();
+  return new Error(
+    "As notas ainda não estão ativadas no banco. Rode supabase/sprint-4.sql no SQL Editor do Supabase e tente de novo.",
+  );
+}
+
 function withoutKeys<T extends Record<string, unknown>>(
   row: T,
   keys: string[],
@@ -379,7 +464,7 @@ export async function fetchCloudState(
   preferredSpaceId = "",
 ): Promise<AppState> {
   const db = client();
-  const [spaces, projects, tasks, plans, items, sessions, snippets] =
+  const [spaces, projects, tasks, plans, items, sessions, snippets, notes] =
     await Promise.all([
       db.from("spaces").select("*").order("created_at", { ascending: true }),
       db
@@ -405,6 +490,11 @@ export async function fetchCloudState(
         .from("snippets")
         .select("*")
         .order("created_at", { ascending: false }),
+      db
+        .from("notes")
+        .select("*")
+        .order("pinned", { ascending: false })
+        .order("updated_at", { ascending: false }),
     ]);
 
   check(spaces.error, "carregar os espaços");
@@ -417,6 +507,10 @@ export async function fetchCloudState(
     check(sessions.error, "carregar as sessões de estudo");
   }
   check(snippets.error, "carregar os snippets");
+  // Sem a tabela da Sprint 4, notas simplesmente vêm vazias.
+  if (notes.error && !isMissingNotesTable(notes.error)) {
+    check(notes.error, "carregar as notas");
+  }
 
   const itemsByPlan = new Map<string, StudyItem[]>();
   for (const row of (items.data ?? []) as StudyItemRow[]) {
@@ -458,6 +552,9 @@ export async function fetchCloudState(
           .map(sessionFromRow)
           .filter((session) => session.date && session.minutes > 0),
     snippets: ((snippets.data ?? []) as SnippetRow[]).map(snippetFromRow),
+    notes: notes.error
+      ? []
+      : ((notes.data ?? []) as NoteRow[]).map(noteFromRow),
     selectedSpaceId,
   };
 }
@@ -699,10 +796,79 @@ export async function deleteStudyItem(itemId: string) {
 }
 
 export async function insertSnippet(userId: string, snippet: Snippet) {
-  const { error } = await client()
+  const db = client();
+  const { error } = await db
     .from("snippets")
     .insert(snippetToRow(userId, snippet));
+  if (isMissingSnippetTags(error)) {
+    warnMissingSprint4();
+    const retry = await db
+      .from("snippets")
+      .insert(withoutKeys(snippetToRow(userId, snippet), ["tags"]));
+    check(retry.error, "salvar o snippet na nuvem");
+    return;
+  }
   check(error, "salvar o snippet na nuvem");
+}
+
+/** Atualiza todos os campos editáveis de um snippet (Sprint 4). */
+export async function updateSnippet(snippet: Snippet) {
+  const db = client();
+  const fields = {
+    title: snippet.title,
+    language: snippet.language,
+    code: snippet.code,
+    note: snippet.note,
+    tags: snippet.tags,
+  };
+  const { error } = await db
+    .from("snippets")
+    .update(fields)
+    .eq("id", snippet.id);
+  if (isMissingSnippetTags(error)) {
+    warnMissingSprint4();
+    const retry = await db
+      .from("snippets")
+      .update(withoutKeys(fields, ["tags"]))
+      .eq("id", snippet.id);
+    check(retry.error, "atualizar o snippet na nuvem");
+    return;
+  }
+  check(error, "atualizar o snippet na nuvem");
+}
+
+export async function insertNote(userId: string, note: Note) {
+  const { error } = await client()
+    .from("notes")
+    .insert(noteToRow(userId, note));
+  if (isMissingNotesTable(error)) throw missingNotesError();
+  check(error, "salvar a nota na nuvem");
+}
+
+/** Atualiza todos os campos editáveis de uma nota, inclusive fixada. */
+export async function updateNote(note: Note) {
+  const { error } = await client()
+    .from("notes")
+    .update({
+      title: note.title,
+      content: note.content,
+      tags: note.tags,
+      link: note.link || null,
+      pinned: note.pinned,
+      updated_at: note.updatedAt,
+    })
+    .eq("id", note.id);
+  if (isMissingNotesTable(error)) throw missingNotesError();
+  check(error, "atualizar a nota na nuvem");
+}
+
+export async function deleteNote(noteId: string) {
+  const { error } = await client().from("notes").delete().eq("id", noteId);
+  if (isMissingNotesTable(error)) {
+    warnMissingSprint4();
+    return;
+  }
+  check(error, "excluir a nota na nuvem");
 }
 
 export async function deleteSnippet(snippetId: string) {
@@ -859,6 +1025,33 @@ export async function importLocalState(userId: string, local: AppState) {
     );
   if (snippets.length > 0) {
     const { error } = await db.from("snippets").insert(snippets);
-    check(error, "importar os snippets");
+    if (isMissingSnippetTags(error)) {
+      warnMissingSprint4();
+      const legacy = snippets.map((row) => withoutKeys(row, ["tags"]));
+      const retry = await db.from("snippets").insert(legacy);
+      check(retry.error, "importar os snippets");
+    } else {
+      check(error, "importar os snippets");
+    }
+  }
+
+  const notes = local.notes
+    .filter((note) => spaceIds.has(note.spaceId))
+    .map((note) =>
+      noteToRow(userId, {
+        ...note,
+        id: crypto.randomUUID(),
+        spaceId: spaceIds.get(note.spaceId) as string,
+      }),
+    );
+  if (notes.length > 0) {
+    const { error } = await db.from("notes").insert(notes);
+    if (isMissingNotesTable(error)) {
+      // Sem a tabela, o resto da importação já entrou; as notas ficam
+      // só na cópia local até o script da Sprint 4 ser rodado.
+      warnMissingSprint4();
+    } else {
+      check(error, "importar as notas");
+    }
   }
 }

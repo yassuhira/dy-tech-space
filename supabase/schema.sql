@@ -7,7 +7,7 @@
 -- recriadas do zero a cada execução.
 --
 -- Ideia geral: cada tabela guarda um tipo de informação do app
--- (espaços, projetos, tarefas, planos de estudo, itens e snippets).
+-- (espaços, projetos, tarefas, planos de estudo, itens, snippets e notas).
 -- Toda linha tem user_id, que diz de quem é aquele dado. O Row Level
 -- Security (RLS), ativado no fim do arquivo, garante no próprio banco
 -- que cada pessoa só enxerga e altera as próprias linhas — mesmo que
@@ -229,6 +229,28 @@ create table if not exists public.snippets (
   language text not null default 'texto',
   code text not null default '',
   note text not null default '',
+  tags text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- notes: páginas de nota/wiki por espaço, em Markdown (Sprint 4).
+-- link é o link útil opcional da nota (só http/https). pinned marca
+-- as notas fixadas, que aparecem primeiro na lista.
+-- ---------------------------------------------------------------------
+create table if not exists public.notes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  space_id uuid not null
+    references public.spaces (id) on delete cascade,
+  title text not null,
+  content text not null default '',
+  tags text[] not null default '{}',
+  link text
+    check (link is null or link ~* '^https?://'),
+  pinned boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -284,6 +306,12 @@ begin
 end
 $$;
 
+-- Bancos criados antes da Sprint 4: o mesmo ajuste de
+-- supabase/sprint-4.sql (a tabela notes acima já usa "if not exists").
+-- tags: tags livres do snippet (lista de textos, vazia por padrão).
+alter table public.snippets
+  add column if not exists tags text[] not null default '{}';
+
 -- ---------------------------------------------------------------------
 -- Índices: aceleram as consultas mais comuns (por dono e por espaço).
 -- ---------------------------------------------------------------------
@@ -327,6 +355,14 @@ create index if not exists snippets_user_id_idx
   on public.snippets (user_id);
 create index if not exists snippets_space_id_idx
   on public.snippets (space_id);
+create index if not exists snippets_tags_idx
+  on public.snippets using gin (tags);
+create index if not exists notes_user_id_idx
+  on public.notes (user_id);
+create index if not exists notes_space_id_idx
+  on public.notes (space_id);
+create index if not exists notes_tags_idx
+  on public.notes using gin (tags);
 
 -- ---------------------------------------------------------------------
 -- Triggers de updated_at em todas as tabelas.
@@ -366,6 +402,11 @@ create trigger snippets_set_updated_at
   before update on public.snippets
   for each row execute function public.set_updated_at();
 
+drop trigger if exists notes_set_updated_at on public.notes;
+create trigger notes_set_updated_at
+  before update on public.notes
+  for each row execute function public.set_updated_at();
+
 -- =====================================================================
 -- Row Level Security (RLS)
 -- =====================================================================
@@ -386,6 +427,7 @@ alter table public.study_plans enable row level security;
 alter table public.study_items enable row level security;
 alter table public.study_sessions enable row level security;
 alter table public.snippets enable row level security;
+alter table public.notes enable row level security;
 
 -- spaces ---------------------------------------------------------------
 drop policy if exists "spaces_select_own" on public.spaces;
@@ -650,5 +692,39 @@ create policy "snippets_update_own" on public.snippets
 
 drop policy if exists "snippets_delete_own" on public.snippets;
 create policy "snippets_delete_own" on public.snippets
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- notes ----------------------------------------------------------------
+drop policy if exists "notes_select_own" on public.notes;
+create policy "notes_select_own" on public.notes
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "notes_insert_own" on public.notes;
+create policy "notes_insert_own" on public.notes
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "notes_update_own" on public.notes;
+create policy "notes_update_own" on public.notes
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "notes_delete_own" on public.notes;
+create policy "notes_delete_own" on public.notes
   for delete to authenticated
   using (auth.uid() = user_id);

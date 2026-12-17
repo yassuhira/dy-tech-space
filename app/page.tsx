@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, Fragment, ReactNode, useEffect, useMemo, useState } from "react";
 import AuthPanel from "@/components/AuthPanel";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
@@ -31,8 +31,15 @@ import {
   normalizeWeeklyGoal,
   studyStreak,
 } from "@/lib/study";
+import {
+  markdownExcerpt,
+  parseMarkdown,
+  type InlineToken,
+} from "@/lib/markdown";
+import { matchesSearch, normalizeSearchText } from "@/lib/search";
 import type {
   AppState,
+  Note,
   Project,
   ProjectStatus,
   ProjectType,
@@ -95,6 +102,7 @@ type View =
   | "projects"
   | "board"
   | "plans"
+  | "notes"
   | "snippets";
 
 const VIEW_TABS: { view: View; label: string }[] = [
@@ -103,6 +111,7 @@ const VIEW_TABS: { view: View; label: string }[] = [
   { view: "projects", label: "Projetos" },
   { view: "board", label: "Board" },
   { view: "plans", label: "Estudos" },
+  { view: "notes", label: "Notas" },
   { view: "snippets", label: "Snippets" },
 ];
 
@@ -288,9 +297,34 @@ function normalizeState(raw: unknown): AppState | null {
           language: asString(snippet.language, "texto"),
           code: asString(snippet.code),
           note: asString(snippet.note),
+          // Sprint 4: snippets antigos ganham a lista de tags vazia.
+          tags: normalizeTags(snippet.tags),
           createdAt: asString(snippet.createdAt, new Date(0).toISOString()),
         }))
     : [];
+
+  const notes: Note[] = (Array.isArray(raw.notes) ? raw.notes : [])
+    .filter(isRecord)
+    .filter(
+      (note) =>
+        asString(note.id) &&
+        asString(note.title) &&
+        spaceIds.has(asString(note.spaceId)),
+    )
+    .map((note) => ({
+      id: asString(note.id),
+      spaceId: asString(note.spaceId),
+      title: asString(note.title),
+      content: asString(note.content),
+      tags: normalizeTags(note.tags),
+      link: normalizeMaterialUrl(note.link),
+      pinned: note.pinned === true,
+      createdAt: asString(note.createdAt, new Date(0).toISOString()),
+      updatedAt: asString(
+        note.updatedAt,
+        asString(note.createdAt, new Date(0).toISOString()),
+      ),
+    }));
 
   const planById = new Map(plans.map((plan) => [plan.id, plan]));
   const sessions: StudySession[] = (Array.isArray(raw.sessions)
@@ -323,7 +357,16 @@ function normalizeState(raw: unknown): AppState | null {
     ? asString(raw.selectedSpaceId)
     : fallbackSpaceId;
 
-  return { spaces, projects, tasks, plans, sessions, snippets, selectedSpaceId };
+  return {
+    spaces,
+    projects,
+    tasks,
+    plans,
+    sessions,
+    snippets,
+    notes,
+    selectedSpaceId,
+  };
 }
 
 export default function HomePage() {
@@ -402,8 +445,26 @@ export default function HomePage() {
   const [snippetLanguage, setSnippetLanguage] = useState("");
   const [snippetCode, setSnippetCode] = useState("");
   const [snippetNote, setSnippetNote] = useState("");
+  const [snippetTags, setSnippetTags] = useState("");
+  const [editingSnippetId, setEditingSnippetId] = useState("");
   const [snippetSearch, setSnippetSearch] = useState("");
+  const [snippetLanguageFilter, setSnippetLanguageFilter] = useState("all");
+  const [snippetTagFilter, setSnippetTagFilter] = useState("all");
   const [copiedSnippetId, setCopiedSnippetId] = useState("");
+
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+  const [noteTags, setNoteTags] = useState("");
+  const [noteLink, setNoteLink] = useState("");
+  const [notePinned, setNotePinned] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState("");
+  const [notePreview, setNotePreview] = useState(false);
+  const [noteSearch, setNoteSearch] = useState("");
+  const [noteTagFilter, setNoteTagFilter] = useState("all");
+  const [openNoteId, setOpenNoteId] = useState("");
+
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [highlightId, setHighlightId] = useState("");
 
   // Carrega o estado apenas no cliente, evitando divergência de hidratação.
   // Sem Supabase configurado, lê do navegador (modo local). Com Supabase,
@@ -602,17 +663,226 @@ export default function HomePage() {
     () => state.sessions.filter((session) => spacePlanIds.has(session.planId)),
     [spacePlanIds, state.sessions],
   );
-  const spaceSnippets = useMemo(() => {
-    const term = snippetSearch.trim().toLowerCase();
-    return state.snippets.filter((snippet) => {
-      if (snippet.spaceId !== selectedSpace?.id) return false;
-      if (!term) return true;
-      return [snippet.title, snippet.language, snippet.code, snippet.note]
-        .join(" ")
-        .toLowerCase()
-        .includes(term);
-    });
-  }, [selectedSpace?.id, snippetSearch, state.snippets]);
+  const spaceAllSnippets = useMemo(
+    () =>
+      state.snippets.filter(
+        (snippet) => snippet.spaceId === selectedSpace?.id,
+      ),
+    [selectedSpace?.id, state.snippets],
+  );
+  const snippetLanguages = useMemo(
+    () =>
+      [...new Set(spaceAllSnippets.map((snippet) => snippet.language))].sort(
+        (a, b) => a.localeCompare(b, "pt-BR"),
+      ),
+    [spaceAllSnippets],
+  );
+  const snippetTagOptions = useMemo(
+    () =>
+      [...new Set(spaceAllSnippets.flatMap((snippet) => snippet.tags))].sort(
+        (a, b) => a.localeCompare(b, "pt-BR"),
+      ),
+    [spaceAllSnippets],
+  );
+  const spaceSnippets = useMemo(
+    () =>
+      spaceAllSnippets.filter((snippet) => {
+        if (
+          snippetLanguageFilter !== "all" &&
+          snippet.language !== snippetLanguageFilter
+        ) {
+          return false;
+        }
+        if (
+          snippetTagFilter !== "all" &&
+          !snippet.tags.includes(snippetTagFilter)
+        ) {
+          return false;
+        }
+        return matchesSearch(
+          [
+            snippet.title,
+            snippet.language,
+            snippet.code,
+            snippet.note,
+            snippet.tags.join(" "),
+          ].join(" "),
+          snippetSearch,
+        );
+      }),
+    [
+      snippetLanguageFilter,
+      snippetSearch,
+      snippetTagFilter,
+      spaceAllSnippets,
+    ],
+  );
+
+  const spaceNotes = useMemo(
+    () =>
+      state.notes
+        .filter((note) => note.spaceId === selectedSpace?.id)
+        .sort(
+          (a, b) =>
+            Number(b.pinned) - Number(a.pinned) ||
+            b.updatedAt.localeCompare(a.updatedAt),
+        ),
+    [selectedSpace?.id, state.notes],
+  );
+  const noteTagOptions = useMemo(
+    () =>
+      [...new Set(spaceNotes.flatMap((note) => note.tags))].sort((a, b) =>
+        a.localeCompare(b, "pt-BR"),
+      ),
+    [spaceNotes],
+  );
+  const visibleNotes = useMemo(
+    () =>
+      spaceNotes.filter((note) => {
+        if (noteTagFilter !== "all" && !note.tags.includes(noteTagFilter)) {
+          return false;
+        }
+        return matchesSearch(
+          [note.title, note.content, note.tags.join(" ")].join(" "),
+          noteSearch,
+        );
+      }),
+    [noteSearch, noteTagFilter, spaceNotes],
+  );
+  const openNote = spaceNotes.find((note) => note.id === openNoteId);
+
+  // Sprint 4: busca global em todos os espaços, sem acento/caixa,
+  // agrupada por tipo com limite por grupo.
+  const globalResults = useMemo(() => {
+    const query = globalSearch.trim();
+    if (normalizeSearchText(query).length < 2) return [];
+    const spaceName = (spaceId: string) =>
+      state.spaces.find((space) => space.id === spaceId)?.name ?? "";
+    const limit = 5;
+    const groups: {
+      label: string;
+      items: {
+        key: string;
+        title: string;
+        detail: string;
+        spaceId: string;
+        view: View;
+        targetId: string;
+      }[];
+    }[] = [
+      {
+        label: "Itens do backlog",
+        items: state.tasks
+          .filter((task) =>
+            matchesSearch(
+              [task.title, ITEM_TYPE_LABEL[task.itemType], task.tags.join(" ")].join(" "),
+              query,
+            ),
+          )
+          .slice(0, limit)
+          .map((task) => ({
+            key: `task-${task.id}`,
+            title: task.title,
+            detail: `${spaceName(task.spaceId)} · ${ITEM_TYPE_LABEL[task.itemType]} · ${TASK_STATUS_LABEL[task.status]}`,
+            spaceId: task.spaceId,
+            view: "backlog" as View,
+            targetId: task.id,
+          })),
+      },
+      {
+        label: "Projetos",
+        items: state.projects
+          .filter((project) =>
+            matchesSearch(
+              [project.title, project.description, project.area, project.stack, project.nextStep].join(" "),
+              query,
+            ),
+          )
+          .slice(0, limit)
+          .map((project) => ({
+            key: `project-${project.id}`,
+            title: project.title,
+            detail: `${spaceName(project.spaceId)} · ${PROJECT_TYPE_LABEL[project.type]} · ${project.area}`,
+            spaceId: project.spaceId,
+            view: "projects" as View,
+            targetId: project.id,
+          })),
+      },
+      {
+        label: "Trilhas de estudo",
+        items: state.plans
+          .filter((plan) =>
+            matchesSearch([plan.title, plan.description, plan.area].join(" "), query),
+          )
+          .slice(0, limit)
+          .map((plan) => ({
+            key: `plan-${plan.id}`,
+            title: plan.title,
+            detail: `${spaceName(plan.spaceId)} · ${plan.area}`,
+            spaceId: plan.spaceId,
+            view: "plans" as View,
+            targetId: plan.id,
+          })),
+      },
+      {
+        label: "Itens de estudo",
+        items: state.plans
+          .flatMap((plan) =>
+            plan.items
+              .filter((item) => matchesSearch(item.title, query))
+              .map((item) => ({ plan, item })),
+          )
+          .slice(0, limit)
+          .map(({ plan, item }) => ({
+            key: `study-item-${item.id}`,
+            title: item.title,
+            detail: `${spaceName(plan.spaceId)} · trilha ${plan.title} · ${STUDY_STATUS_LABEL[item.status]}`,
+            spaceId: plan.spaceId,
+            view: "plans" as View,
+            targetId: plan.id,
+          })),
+      },
+      {
+        label: "Notas",
+        items: state.notes
+          .filter((note) =>
+            matchesSearch(
+              [note.title, note.content, note.tags.join(" ")].join(" "),
+              query,
+            ),
+          )
+          .slice(0, limit)
+          .map((note) => ({
+            key: `note-${note.id}`,
+            title: note.title,
+            detail: `${spaceName(note.spaceId)}${note.pinned ? " · fixada" : ""}${note.tags.length ? ` · #${note.tags.join(" #")}` : ""}`,
+            spaceId: note.spaceId,
+            view: "notes" as View,
+            targetId: note.id,
+          })),
+      },
+      {
+        label: "Snippets",
+        items: state.snippets
+          .filter((snippet) =>
+            matchesSearch(
+              [snippet.title, snippet.language, snippet.code, snippet.note, snippet.tags.join(" ")].join(" "),
+              query,
+            ),
+          )
+          .slice(0, limit)
+          .map((snippet) => ({
+            key: `snippet-${snippet.id}`,
+            title: snippet.title,
+            detail: `${spaceName(snippet.spaceId)} · ${snippet.language}${snippet.tags.length ? ` · #${snippet.tags.join(" #")}` : ""}`,
+            spaceId: snippet.spaceId,
+            view: "snippets" as View,
+            targetId: snippet.id,
+          })),
+      },
+    ];
+    return groups.filter((group) => group.items.length > 0);
+  }, [globalSearch, state]);
 
   // Sprint 2: semana atual/próxima e derivados do backlog do espaço.
   const thisSprintWeek = currentSprintWeek();
@@ -821,6 +1091,13 @@ export default function HomePage() {
     setBacklogSearch("");
     setBacklogTag("all");
     setSnippetSearch("");
+    setSnippetLanguageFilter("all");
+    setSnippetTagFilter("all");
+    resetSnippetForm();
+    setNoteSearch("");
+    setNoteTagFilter("all");
+    setOpenNoteId("");
+    resetNoteForm();
     setSessionPlanId("");
     setSessionItemId("");
     setState((current) => ({ ...current, selectedSpaceId: spaceId }));
@@ -867,8 +1144,8 @@ export default function HomePage() {
     const where = cloudMode ? "da sua conta na nuvem" : "deste navegador";
     const confirmed = window.confirm(
       isLastSpace
-        ? `Excluir o espaço "${space.name}"? Ele é o único espaço: projetos, tarefas, planos e snippets dele serão apagados ${where} e o DY Tech Space voltará à tela inicial vazia.`
-        : `Excluir o espaço "${space.name}"? Projetos, tarefas, planos e snippets dele também serão apagados ${where}.`,
+        ? `Excluir o espaço "${space.name}"? Ele é o único espaço: projetos, tarefas, planos, snippets e notas dele serão apagados ${where} e o DY Tech Space voltará à tela inicial vazia.`
+        : `Excluir o espaço "${space.name}"? Projetos, tarefas, planos, snippets e notas dele também serão apagados ${where}.`,
     );
     if (!confirmed) return;
 
@@ -889,6 +1166,7 @@ export default function HomePage() {
           ),
         ),
         snippets: current.snippets.filter((snippet) => snippet.spaceId !== spaceId),
+        notes: current.notes.filter((note) => note.spaceId !== spaceId),
         selectedSpaceId:
           current.selectedSpaceId === spaceId
             ? (spaces[0]?.id ?? "")
@@ -900,7 +1178,7 @@ export default function HomePage() {
 
   function resetLocalData() {
     const confirmed = window.confirm(
-      "Apagar os dados locais e recomeçar? Isso apaga todos os espaços, projetos, tarefas, planos de estudo e snippets salvos neste navegador, sem volta, e o DY Tech Space volta à tela inicial vazia.",
+      "Apagar os dados locais e recomeçar? Isso apaga todos os espaços, projetos, tarefas, planos de estudo, snippets e notas salvos neste navegador, sem volta, e o DY Tech Space volta à tela inicial vazia.",
     );
     if (!confirmed) return;
 
@@ -1276,30 +1554,65 @@ export default function HomePage() {
     syncCloud(() => cloud.deletePlan(plan.id));
   }
 
-  function createSnippet(event: FormEvent) {
+  function resetSnippetForm() {
+    setSnippetTitle("");
+    setSnippetLanguage("");
+    setSnippetCode("");
+    setSnippetNote("");
+    setSnippetTags("");
+    setEditingSnippetId("");
+  }
+
+  function startEditSnippet(snippet: Snippet) {
+    setEditingSnippetId(snippet.id);
+    setSnippetTitle(snippet.title);
+    setSnippetLanguage(snippet.language);
+    setSnippetCode(snippet.code);
+    setSnippetNote(snippet.note);
+    setSnippetTags(snippet.tags.join(", "));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function saveSnippet(event: FormEvent) {
     event.preventDefault();
     const title = snippetTitle.trim();
     const code = snippetCode.trim();
     if (!title || !code || !selectedSpace) return;
 
-    const snippet: Snippet = {
-      id: uid(),
-      spaceId: selectedSpace.id,
+    const fields = {
       title,
       language: snippetLanguage.trim() || "texto",
       code,
       note: snippetNote.trim(),
-      createdAt: new Date().toISOString(),
+      tags: parseTags(snippetTags),
     };
-    setState((current) => ({
-      ...current,
-      snippets: [snippet, ...current.snippets],
-    }));
-    syncCloud((userId) => cloud.insertSnippet(userId, snippet));
-    setSnippetTitle("");
-    setSnippetLanguage("");
-    setSnippetCode("");
-    setSnippetNote("");
+    if (editingSnippetId) {
+      const existing = state.snippets.find(
+        (snippet) => snippet.id === editingSnippetId,
+      );
+      if (!existing) return;
+      const updated: Snippet = { ...existing, ...fields };
+      setState((current) => ({
+        ...current,
+        snippets: current.snippets.map((snippet) =>
+          snippet.id === updated.id ? updated : snippet,
+        ),
+      }));
+      syncCloud(() => cloud.updateSnippet(updated));
+    } else {
+      const snippet: Snippet = {
+        id: uid(),
+        spaceId: selectedSpace.id,
+        ...fields,
+        createdAt: new Date().toISOString(),
+      };
+      setState((current) => ({
+        ...current,
+        snippets: [snippet, ...current.snippets],
+      }));
+      syncCloud((userId) => cloud.insertSnippet(userId, snippet));
+    }
+    resetSnippetForm();
   }
 
   async function copySnippet(snippet: Snippet) {
@@ -1325,11 +1638,203 @@ export default function HomePage() {
   function deleteSnippet(snippet: Snippet) {
     const confirmed = window.confirm(`Excluir o snippet "${snippet.title}"?`);
     if (!confirmed) return;
+    if (editingSnippetId === snippet.id) resetSnippetForm();
     setState((current) => ({
       ...current,
       snippets: current.snippets.filter((item) => item.id !== snippet.id),
     }));
     syncCloud(() => cloud.deleteSnippet(snippet.id));
+  }
+
+  function resetNoteForm() {
+    setNoteTitle("");
+    setNoteContent("");
+    setNoteTags("");
+    setNoteLink("");
+    setNotePinned(false);
+    setEditingNoteId("");
+    setNotePreview(false);
+  }
+
+  function startEditNote(note: Note) {
+    setEditingNoteId(note.id);
+    setNoteTitle(note.title);
+    setNoteContent(note.content);
+    setNoteTags(note.tags.join(", "));
+    setNoteLink(note.link);
+    setNotePinned(note.pinned);
+    setNotePreview(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function saveNote(event: FormEvent) {
+    event.preventDefault();
+    const title = noteTitle.trim();
+    if (!title || !selectedSpace) return;
+    const link = normalizeMaterialUrl(noteLink);
+    if (noteLink.trim() && !link) {
+      window.alert(
+        "O link da nota precisa ser um endereço http ou https válido. Corrija ou deixe o campo vazio.",
+      );
+      return;
+    }
+    const now = new Date().toISOString();
+    const fields = {
+      title,
+      content: noteContent,
+      tags: parseTags(noteTags),
+      link,
+      pinned: notePinned,
+      updatedAt: now,
+    };
+    if (editingNoteId) {
+      const existing = state.notes.find((note) => note.id === editingNoteId);
+      if (!existing) return;
+      const updated: Note = { ...existing, ...fields };
+      setState((current) => ({
+        ...current,
+        notes: current.notes.map((note) =>
+          note.id === updated.id ? updated : note,
+        ),
+      }));
+      syncCloud(() => cloud.updateNote(updated));
+      setOpenNoteId(updated.id);
+    } else {
+      const note: Note = {
+        id: uid(),
+        spaceId: selectedSpace.id,
+        ...fields,
+        createdAt: now,
+      };
+      setState((current) => ({
+        ...current,
+        notes: [note, ...current.notes],
+      }));
+      syncCloud((userId) => cloud.insertNote(userId, note));
+      setOpenNoteId(note.id);
+    }
+    resetNoteForm();
+  }
+
+  function togglePinNote(note: Note) {
+    const updated: Note = {
+      ...note,
+      pinned: !note.pinned,
+      updatedAt: new Date().toISOString(),
+    };
+    setState((current) => ({
+      ...current,
+      notes: current.notes.map((item) =>
+        item.id === updated.id ? updated : item,
+      ),
+    }));
+    syncCloud(() => cloud.updateNote(updated));
+  }
+
+  function deleteNote(note: Note) {
+    const confirmed = window.confirm(`Excluir a nota "${note.title}"?`);
+    if (!confirmed) return;
+    if (editingNoteId === note.id) resetNoteForm();
+    if (openNoteId === note.id) setOpenNoteId("");
+    setState((current) => ({
+      ...current,
+      notes: current.notes.filter((item) => item.id !== note.id),
+    }));
+    syncCloud(() => cloud.deleteNote(note.id));
+  }
+
+  /** Navega a partir de um resultado da busca global. */
+  function openGlobalResult(result: {
+    spaceId: string;
+    view: View;
+    targetId: string;
+  }) {
+    selectSpace(result.spaceId);
+    setView(result.view);
+    setGlobalSearch("");
+    if (result.view === "notes") {
+      setOpenNoteId(result.targetId);
+    }
+    setHighlightId(result.targetId);
+    window.setTimeout(() => {
+      document
+        .getElementById(`item-${result.targetId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    window.setTimeout(() => setHighlightId(""), 2600);
+  }
+
+  /** Monta os nós React do Markdown já parseado (sem HTML cru). */
+  function renderInline(tokens: InlineToken[]): ReactNode {
+    return tokens.map((token, index) => {
+      switch (token.type) {
+        case "strong":
+          return <strong key={index}>{renderInline(token.children)}</strong>;
+        case "em":
+          return <em key={index}>{renderInline(token.children)}</em>;
+        case "code":
+          return <code key={index}>{token.text}</code>;
+        case "link":
+          return (
+            <a
+              key={index}
+              href={token.href}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {token.text}
+            </a>
+          );
+        default:
+          return <Fragment key={index}>{token.text}</Fragment>;
+      }
+    });
+  }
+
+  function renderMarkdown(content: string) {
+    const blocks = parseMarkdown(content);
+    if (blocks.length === 0) {
+      return <p className="empty-state">Nota sem conteúdo ainda.</p>;
+    }
+    return (
+      <div className="markdown-body">
+        {blocks.map((block, index) => {
+          switch (block.type) {
+            case "heading": {
+              const level = Math.min(block.level + 2, 6);
+              const Tag = `h${level}` as "h3" | "h4" | "h5" | "h6";
+              return <Tag key={index}>{renderInline(block.children)}</Tag>;
+            }
+            case "code":
+              return (
+                <pre key={index} className="snippet-code markdown-code">
+                  <code>{block.code}</code>
+                </pre>
+              );
+            case "list": {
+              const items = block.items.map((item, itemIndex) => (
+                <li key={itemIndex}>{renderInline(item)}</li>
+              ));
+              return block.ordered ? (
+                <ol key={index}>{items}</ol>
+              ) : (
+                <ul key={index}>{items}</ul>
+              );
+            }
+            case "quote":
+              return (
+                <blockquote key={index}>
+                  {renderInline(block.children)}
+                </blockquote>
+              );
+            case "hr":
+              return <hr key={index} />;
+            default:
+              return <p key={index}>{renderInline(block.children)}</p>;
+          }
+        })}
+      </div>
+    );
   }
 
   /** Chips de tipo, sprint e tags de um item (backlog e board). */
@@ -1749,7 +2254,8 @@ export default function HomePage() {
               {importCandidate.tasks.length} tarefa(s),{" "}
               {importCandidate.plans.length} plano(s) de estudo,{" "}
               {importCandidate.sessions.length} sessão(ões) de estudo e{" "}
-              {importCandidate.snippets.length} snippet(s) salvos localmente
+              {importCandidate.snippets.length} snippet(s) e{" "}
+              {importCandidate.notes.length} nota(s) salvos localmente
               de antes do login, e sua conta na nuvem ainda está vazia. Quer
               importar tudo para a conta? Os dados locais não são apagados.
             </p>
@@ -1786,7 +2292,7 @@ export default function HomePage() {
               primeiro espaço com o nome, a descrição, a cor e o símbolo que
               quiser — para estudos, projetos, trabalho, vida pessoal ou
               qualquer outra coisa — e depois organiza projetos, tarefas,
-              trilhas de estudo e snippets dentro dele.
+              trilhas de estudo, notas e snippets dentro dele.
             </p>
             {renderSpaceForm({
               heading: "Seu primeiro espaço",
@@ -1815,6 +2321,48 @@ export default function HomePage() {
             </h1>
             <p>{selectedSpace.description}</p>
           </div>
+          <div className="header-actions">
+          <div className="global-search">
+            <label>
+              <span className="sr-only">Busca global</span>
+              <input
+                type="search"
+                value={globalSearch}
+                onChange={(event) => setGlobalSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setGlobalSearch("");
+                }}
+                placeholder="Buscar em tudo: itens, notas, snippets..."
+                aria-label="Buscar em todos os espaços"
+              />
+            </label>
+            {normalizeSearchText(globalSearch).length >= 2 && (
+              <div className="global-results" role="listbox" aria-label="Resultados da busca global">
+                {globalResults.length === 0 ? (
+                  <p className="global-empty">
+                    Nada encontrado para “{globalSearch.trim()}” em nenhum
+                    espaço.
+                  </p>
+                ) : (
+                  globalResults.map((group) => (
+                    <div className="global-group" key={group.label}>
+                      <span className="global-group-label">{group.label}</span>
+                      {group.items.map((result) => (
+                        <button
+                          type="button"
+                          key={result.key}
+                          onClick={() => openGlobalResult(result)}
+                        >
+                          <strong>{result.title}</strong>
+                          <small>{result.detail}</small>
+                        </button>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
           <div className="view-tabs" role="tablist" aria-label="Áreas do app">
             {VIEW_TABS.map((tab) => (
               <button
@@ -1828,6 +2376,7 @@ export default function HomePage() {
                 {tab.label}
               </button>
             ))}
+          </div>
           </div>
         </header>
 
@@ -1873,6 +2422,17 @@ export default function HomePage() {
                 <span>Snippets</span>
                 <strong>{state.snippets.length}</strong>
                 <small>Comandos e trechos salvos</small>
+              </article>
+              <article className="metric-card">
+                <span>Notas</span>
+                <strong>{spaceNotes.length}</strong>
+                <small>
+                  Neste espaço · {spaceNotes.filter((note) => note.pinned).length}{" "}
+                  fixada(s)
+                  {spaceNotes[0]
+                    ? ` · última: ${spaceNotes[0].title}`
+                    : ""}
+                </small>
               </article>
               <article className="metric-card">
                 <span>Estudo na semana</span>
@@ -1932,6 +2492,13 @@ export default function HomePage() {
                 <span>
                   {spacePlans.length} trilha(s) · {formatMinutes(weekStudyMinutes)}{" "}
                   nesta semana
+                </span>
+              </button>
+              <button type="button" onClick={() => setView("notes")}>
+                Notas{" "}
+                <span>
+                  {spaceNotes.length} neste espaço ·{" "}
+                  {spaceNotes.filter((note) => note.pinned).length} fixada(s)
                 </span>
               </button>
               <button type="button" onClick={() => setView("snippets")}>
@@ -2196,9 +2763,12 @@ export default function HomePage() {
                   return (
                     <li
                       key={task.id}
+                      id={`item-${task.id}`}
                       className={`backlog-item${
                         task.status === "done" ? " done" : ""
-                      }${overdue ? " overdue" : ""}`}
+                      }${overdue ? " overdue" : ""}${
+                        highlightId === task.id ? " highlighted" : ""
+                      }`}
                     >
                       <div className="backlog-item-main">
                         {renderTaskChips(task)}
@@ -2382,7 +2952,7 @@ export default function HomePage() {
                 {spaceProjects.map((project) => {
                   const counts = projectTaskCounts(project.id);
                   return (
-                    <article className="project-card" key={project.id}>
+                    <article className={`project-card${highlightId === project.id ? " highlighted" : ""}`} id={`item-${project.id}`} key={project.id}>
                       <div className="card-heading">
                         <div className="chip-row">
                           <span className="chip chip-area">{project.area}</span>
@@ -2927,7 +3497,7 @@ export default function HomePage() {
                         )
                       : 0;
                   return (
-                    <article className="plan-card" key={plan.id}>
+                    <article className={`plan-card${highlightId === plan.id ? " highlighted" : ""}`} id={`item-${plan.id}`} key={plan.id}>
                       <div className="card-heading">
                         <div>
                           <div className="chip-row">
@@ -3225,11 +3795,289 @@ export default function HomePage() {
           </section>
         )}
 
+        {view === "notes" && (
+          <section aria-label={`Notas de ${selectedSpace.name}`}>
+            <form className="panel-form note-form" onSubmit={saveNote}>
+              <div className="form-heading">
+                <h2>
+                  {editingNoteId
+                    ? "Editar nota"
+                    : `Nova nota em ${selectedSpace.name}`}
+                </h2>
+                <p>
+                  Wiki do espaço em Markdown: # título, **negrito**,
+                  *itálico*, `código`, listas com -, citação com &gt; e
+                  links [texto](https://...).
+                </p>
+              </div>
+              <label>
+                Título
+                <input
+                  value={noteTitle}
+                  onChange={(event) => setNoteTitle(event.target.value)}
+                  placeholder="Ex.: Como funciona a rede de casa"
+                  required
+                />
+              </label>
+              <label>
+                Tags (separadas por vírgula)
+                <input
+                  value={noteTags}
+                  onChange={(event) => setNoteTags(event.target.value)}
+                  placeholder="Ex.: redes, referencia"
+                />
+              </label>
+              <label>
+                Link útil (opcional)
+                <input
+                  value={noteLink}
+                  onChange={(event) => setNoteLink(event.target.value)}
+                  placeholder="https://..."
+                  inputMode="url"
+                />
+              </label>
+              <label className="checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={notePinned}
+                  onChange={(event) => setNotePinned(event.target.checked)}
+                />
+                Fixar no topo da lista
+              </label>
+              <div className="note-editor field-wide">
+                <div className="note-editor-tabs" role="tablist" aria-label="Modo do editor">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!notePreview}
+                    className={!notePreview ? "active" : ""}
+                    onClick={() => setNotePreview(false)}
+                  >
+                    Escrever
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={notePreview}
+                    className={notePreview ? "active" : ""}
+                    onClick={() => setNotePreview(true)}
+                  >
+                    Visualizar
+                  </button>
+                </div>
+                {notePreview ? (
+                  <div className="note-preview">
+                    {renderMarkdown(noteContent)}
+                  </div>
+                ) : (
+                  <label>
+                    <span className="sr-only">Conteúdo da nota em Markdown</span>
+                    <textarea
+                      className="note-content-input"
+                      value={noteContent}
+                      onChange={(event) => setNoteContent(event.target.value)}
+                      placeholder={"# Título\n\nEscreva em Markdown..."}
+                      rows={9}
+                    />
+                  </label>
+                )}
+              </div>
+              <div className="form-actions">
+                <button type="submit" className="primary-button">
+                  {editingNoteId ? "Salvar alterações" : "Salvar nota"}
+                </button>
+                {editingNoteId && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={resetNoteForm}
+                  >
+                    Cancelar edição
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="snippet-toolbar note-toolbar">
+              <label>
+                <span className="sr-only">Buscar notas</span>
+                <input
+                  type="search"
+                  value={noteSearch}
+                  onChange={(event) => setNoteSearch(event.target.value)}
+                  placeholder="Buscar por título, conteúdo ou tag"
+                />
+              </label>
+              <label>
+                <span className="sr-only">Filtrar notas por tag</span>
+                <select
+                  value={noteTagFilter}
+                  onChange={(event) => setNoteTagFilter(event.target.value)}
+                  aria-label="Filtrar notas por tag"
+                >
+                  <option value="all">Todas as tags</option>
+                  {noteTagOptions.map((tag) => (
+                    <option key={tag} value={tag}>
+                      #{tag}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>{visibleNotes.length} nota(s) neste espaço</span>
+            </div>
+
+            {openNote && (
+              <article
+                className="content-card note-reader"
+                id={`item-${openNote.id}`}
+              >
+                <div className="card-heading">
+                  <div>
+                    <div className="chip-row">
+                      {openNote.pinned && (
+                        <span className="chip chip-pinned">Fixada</span>
+                      )}
+                      {openNote.tags.map((tag) => (
+                        <span className="chip chip-tag" key={tag}>
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                    <h2>{openNote.title}</h2>
+                    <p>
+                      Atualizada em{" "}
+                      {new Date(openNote.updatedAt).toLocaleDateString("pt-BR")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="delete-button"
+                    onClick={() => setOpenNoteId("")}
+                    aria-label="Fechar nota"
+                    title="Fechar nota"
+                  >
+                    ×
+                  </button>
+                </div>
+                {renderMarkdown(openNote.content)}
+                <div className="note-actions">
+                  {openNote.link && (
+                    <a
+                      className="secondary-button note-link-button"
+                      href={openNote.link}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      Abrir link útil
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => togglePinNote(openNote)}
+                  >
+                    {openNote.pinned ? "Desafixar" : "Fixar"}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => startEditNote(openNote)}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button danger-button"
+                    onClick={() => deleteNote(openNote)}
+                  >
+                    Excluir
+                  </button>
+                </div>
+              </article>
+            )}
+
+            {visibleNotes.length === 0 ? (
+              <p className="empty-state large">
+                {noteSearch.trim() || noteTagFilter !== "all"
+                  ? "Nenhuma nota encontrada para essa busca neste espaço."
+                  : "Nenhuma nota neste espaço ainda. Crie a primeira usando o formulário acima."}
+              </p>
+            ) : (
+              <div className="notes-grid">
+                {visibleNotes.map((note) => (
+                  <article
+                    className={`note-card${highlightId === note.id ? " highlighted" : ""}`}
+                    key={note.id}
+                  >
+                    <div className="chip-row">
+                      {note.pinned && (
+                        <span className="chip chip-pinned">Fixada</span>
+                      )}
+                      {note.tags.map((tag) => (
+                        <span className="chip chip-tag" key={tag}>
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                    <h2>{note.title}</h2>
+                    <p className="note-excerpt">
+                      {markdownExcerpt(note.content) || "Sem conteúdo ainda."}
+                    </p>
+                    <div className="note-actions">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => {
+                          setOpenNoteId(note.id);
+                          window.setTimeout(() => {
+                            document
+                              .getElementById(`item-${note.id}`)
+                              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }, 60);
+                        }}
+                      >
+                        Abrir
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => togglePinNote(note)}
+                      >
+                        {note.pinned ? "Desafixar" : "Fixar"}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => startEditNote(note)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="delete-button"
+                        onClick={() => deleteNote(note)}
+                        aria-label={`Excluir nota ${note.title}`}
+                        title="Excluir nota"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {view === "snippets" && (
           <section aria-label={`Snippets de ${selectedSpace.name}`}>
-            <form className="panel-form snippet-form" onSubmit={createSnippet}>
+            <form className="panel-form snippet-form" onSubmit={saveSnippet}>
               <div className="form-heading">
-                <h2>Novo snippet em {selectedSpace.name}</h2>
+                <h2>
+                  {editingSnippetId
+                    ? "Editar snippet"
+                    : `Novo snippet em ${selectedSpace.name}`}
+                </h2>
                 <p>Comandos e trechos úteis para copiar quando precisar.</p>
               </div>
               <label>
@@ -3260,6 +4108,14 @@ export default function HomePage() {
                   required
                 />
               </label>
+              <label>
+                Tags (separadas por vírgula)
+                <input
+                  value={snippetTags}
+                  onChange={(event) => setSnippetTags(event.target.value)}
+                  placeholder="Ex.: git, deploy"
+                />
+              </label>
               <label className="field-wide">
                 Anotação (opcional)
                 <input
@@ -3268,9 +4124,20 @@ export default function HomePage() {
                   placeholder="Quando usar, cuidados, contexto"
                 />
               </label>
-              <button type="submit" className="primary-button">
-                Salvar snippet
-              </button>
+              <div className="form-actions">
+                <button type="submit" className="primary-button">
+                  {editingSnippetId ? "Salvar alterações" : "Salvar snippet"}
+                </button>
+                {editingSnippetId && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={resetSnippetForm}
+                  >
+                    Cancelar edição
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="snippet-toolbar">
@@ -3280,30 +4147,70 @@ export default function HomePage() {
                   type="search"
                   value={snippetSearch}
                   onChange={(event) => setSnippetSearch(event.target.value)}
-                  placeholder="Buscar por título, linguagem ou código"
+                  placeholder="Buscar por título, linguagem, código ou tag"
                 />
               </label>
+              <label>
+                <span className="sr-only">Filtrar por linguagem</span>
+                <select
+                  value={snippetLanguageFilter}
+                  onChange={(event) =>
+                    setSnippetLanguageFilter(event.target.value)
+                  }
+                  aria-label="Filtrar snippets por linguagem"
+                >
+                  <option value="all">Todas as linguagens</option>
+                  {snippetLanguages.map((language) => (
+                    <option key={language} value={language}>
+                      {language}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="sr-only">Filtrar por tag</span>
+                <select
+                  value={snippetTagFilter}
+                  onChange={(event) => setSnippetTagFilter(event.target.value)}
+                  aria-label="Filtrar snippets por tag"
+                >
+                  <option value="all">Todas as tags</option>
+                  {snippetTagOptions.map((tag) => (
+                    <option key={tag} value={tag}>
+                      #{tag}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <span>
-                {spaceSnippets.length} snippet(s) neste espaço
+                {spaceSnippets.length} de {spaceAllSnippets.length} snippet(s)
+                neste espaço
               </span>
             </div>
 
             {spaceSnippets.length === 0 ? (
               <p className="empty-state large">
-                {snippetSearch.trim()
-                  ? "Nenhum snippet encontrado para essa busca neste espaço."
+                {snippetSearch.trim() ||
+                snippetLanguageFilter !== "all" ||
+                snippetTagFilter !== "all"
+                  ? "Nenhum snippet encontrado para essa busca/filtro neste espaço."
                   : "Nenhum snippet neste espaço ainda. Salve o primeiro usando o formulário acima."}
               </p>
             ) : (
               <div className="snippets-grid">
                 {spaceSnippets.map((snippet) => (
-                  <article className="snippet-card" key={snippet.id}>
+                  <article className={`snippet-card${highlightId === snippet.id ? " highlighted" : ""}`} id={`item-${snippet.id}`} key={snippet.id}>
                     <div className="card-heading">
                       <div>
                         <div className="chip-row">
                           <span className="chip chip-language">
                             {snippet.language}
                           </span>
+                          {snippet.tags.map((tag) => (
+                            <span className="chip chip-tag" key={tag}>
+                              #{tag}
+                            </span>
+                          ))}
                         </div>
                         <h2>{snippet.title}</h2>
                       </div>
@@ -3323,16 +4230,25 @@ export default function HomePage() {
                     {snippet.note && (
                       <p className="snippet-note">{snippet.note}</p>
                     )}
-                    <button
-                      type="button"
-                      className="secondary-button copy-button"
-                      onClick={() => copySnippet(snippet)}
-                      aria-live="polite"
-                    >
-                      {copiedSnippetId === snippet.id
-                        ? "Copiado ✓"
-                        : "Copiar código"}
-                    </button>
+                    <div className="note-actions">
+                      <button
+                        type="button"
+                        className="secondary-button copy-button"
+                        onClick={() => copySnippet(snippet)}
+                        aria-live="polite"
+                      >
+                        {copiedSnippetId === snippet.id
+                          ? "Copiado ✓"
+                          : "Copiar código"}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => startEditSnippet(snippet)}
+                      >
+                        Editar
+                      </button>
+                    </div>
                   </article>
                 ))}
               </div>
