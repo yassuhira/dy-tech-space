@@ -2,12 +2,12 @@
 
 O **DY Tech Space** é um aplicativo web instalável (PWA) de organização pessoal, inspirado no conceito de ferramentas de gestão de projetos como o Azure DevOps, mas pensado para uso individual e para qualquer área da vida — não apenas programação.
 
-A ideia é reunir, em um só lugar, espaços personalizáveis para estudos, projetos, trabalho e vida pessoal, cada um com suas abas de trabalho: visão geral, projetos, board, estudos e snippets.
+A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer área — estudos, projetos, trabalho, vida pessoal ou o que a pessoa quiser — cada um com suas abas de trabalho: visão geral, projetos, board, estudos e snippets. Não há ambiente predefinido: o app começa totalmente vazio e a pessoa cria o primeiro espaço do jeito dela.
 
-## Funcionalidades da Sprint 0.1
+## Funcionalidades atuais
 
-- **Espaços personalizáveis:** crie espaços com nome, descrição, cor e símbolo; selecione um espaço na barra lateral e exclua espaços criados por você.
-- **Espaços iniciais:** Estudos, Projetos DY, Trabalho e Pessoal.
+- **Início vazio:** na primeira abertura não existe nenhum espaço, projeto, tarefa, plano ou snippet predefinido. Uma tela de boas-vindas convida a criar o primeiro espaço com nome, descrição, cor e símbolo escolhidos pela pessoa; ao criar, ele já abre selecionado e as abas funcionam com estados vazios próprios.
+- **Espaços personalizáveis:** crie quantos espaços quiser, selecione um na barra lateral e exclua qualquer espaço (inclusive o último, o que apaga os dados vinculados a ele, com confirmação, e volta à tela inicial vazia).
 - **Visão geral:** contagem de espaços, projetos ativos, tarefas abertas e concluídas, snippets e progresso geral dos estudos, com atalhos para as abas, próximas tarefas e planos em andamento.
 - **Projetos e laboratórios:** dentro de cada espaço, crie projetos com área/categoria, tipo (Projeto ou Laboratório), status (Ideia, Em andamento, Pausado ou Concluído), descrição, próximo passo, stack/tags e link opcional. O card mostra quantas tarefas vinculadas estão abertas e permite trocar o status.
 - **Board por espaço:** colunas **A fazer**, **Fazendo** e **Concluído**; adicione tarefas com título, prioridade, prazo opcional e vínculo opcional a um projeto do espaço; mova tarefas entre colunas com botões (funciona bem no celular) e exclua tarefas. Excluir um projeto não apaga as tarefas: elas ficam sem projeto.
@@ -18,7 +18,7 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para estudos, proj
 
 > **Sem IA por enquanto:** por decisão de produto, esta versão não tem mentor, chat nem recursos de IA. Um módulo de IA pode entrar no futuro como opcional, sem mudar a base de organização do app.
 
-> **Nota importante:** nesta versão (Sprint 0.1), os dados ficam salvos **localmente no navegador** (`localStorage`). Não há login nem sincronização entre aparelhos ainda. Limpar os dados do navegador apaga as informações salvas. Quem testou a Sprint 0 mantém espaços, tarefas e planos: o estado salvo é migrado automaticamente, com os campos novos preenchidos com padrões seguros.
+> **Nota importante:** nesta versão, os dados ficam salvos **localmente no navegador** (`localStorage`). Não há login nem sincronização entre aparelhos ainda. Limpar os dados do navegador apaga as informações salvas. Quem já testou versões anteriores não perde nada: espaços, projetos, tarefas, planos e snippets salvos são preservados na migração, inclusive os antigos de exemplo. Para ver a experiência de primeira abertura ou recomeçar do zero, use a opção **Apagar dados locais e recomeçar** no rodapé da barra lateral: ela pede confirmação e apaga todos os espaços, projetos, tarefas, planos e snippets deste navegador, voltando à tela vazia.
 
 ## Como rodar localmente no Windows
 

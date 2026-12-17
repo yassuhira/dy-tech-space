@@ -12,7 +12,6 @@ export interface Space {
   description: string;
   color: string;
   symbol: string;
-  builtin: boolean;
   createdAt: string;
 }
 

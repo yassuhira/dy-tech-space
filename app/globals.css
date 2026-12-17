@@ -1361,3 +1361,77 @@ textarea::placeholder {
     grid-template-columns: 1fr;
   }
 }
+
+/* Início vazio: boas-vindas sem nenhum espaço predefinido */
+.loading-shell {
+  display: grid;
+  min-height: 100vh;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.sidebar-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: 15px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.reset-button {
+  display: block;
+  margin: 10px 6px 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #7f92af;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reset-button:hover {
+  color: var(--danger);
+}
+
+.welcome-panel {
+  max-width: 680px;
+  margin: clamp(12px, 6vh, 64px) auto 0;
+}
+
+.welcome-panel h1 {
+  margin: 0;
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+}
+
+.welcome-text {
+  margin: 18px 0 28px;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+
+.welcome-form {
+  padding: 24px;
+}
+
+.welcome-form .primary-button {
+  width: 100%;
+  min-height: 50px;
+  font-size: 1rem;
+}
+
+.welcome-note {
+  margin: 18px 2px 0;
+  color: #7f92af;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}

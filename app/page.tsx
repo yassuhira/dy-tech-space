@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { seedProjects, seedSnippets, seedState } from "@/lib/seed";
+import { emptyState } from "@/lib/empty-state";
 import type {
   AppState,
   Project,
@@ -86,10 +86,11 @@ function linkHref(link: string) {
 /* A Sprint 0 salvava { spaces, tasks, plans, selectedSpaceId } na     */
 /* mesma chave, com itens de estudo { done: boolean } e tarefas sem    */
 /* projeto. A leitura abaixo aceita esse formato antigo e o novo,      */
-/* preenchendo os campos novos com padrões seguros e preservando o     */
-/* que o usuário já criou. Projetos/snippets só ganham os exemplos     */
-/* iniciais quando o campo nem existe no estado salvo (Sprint 0);      */
-/* uma lista vazia salva na Sprint 0.1 é respeitada.                   */
+/* preenchendo os campos novos com padrões seguros e preservando tudo  */
+/* o que já existe salvo — inclusive espaços antigos de exemplo, que   */
+/* podem ter sido editados. Nada novo é criado na migração: campos     */
+/* ausentes viram listas vazias, e um estado sem espaços (instalação   */
+/* nova ou último espaço excluído) continua vazio.                     */
 /* ------------------------------------------------------------------ */
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -112,12 +113,10 @@ function normalizeState(raw: unknown): AppState | null {
       description: asString(space.description, "Espaço personalizado."),
       color: asString(space.color, COLOR_PRESETS[0]),
       symbol: asString(space.symbol, "DY").slice(0, 2).toUpperCase(),
-      builtin: space.builtin === true,
       createdAt: asString(space.createdAt, new Date(0).toISOString()),
     }));
-  if (spaces.length === 0) return null;
   const spaceIds = new Set(spaces.map((space) => space.id));
-  const fallbackSpaceId = spaces[0].id;
+  const fallbackSpaceId = spaces[0]?.id ?? "";
 
   const projectStatuses = Object.keys(PROJECT_STATUS_LABEL);
   const projects: Project[] = Array.isArray(raw.projects)
@@ -144,10 +143,7 @@ function normalizeState(raw: unknown): AppState | null {
           link: asString(project.link),
           createdAt: asString(project.createdAt, new Date(0).toISOString()),
         }))
-    : seedProjects.map((project) => ({
-        ...project,
-        spaceId: spaceIds.has(project.spaceId) ? project.spaceId : fallbackSpaceId,
-      }));
+    : [];
   const projectById = new Map(projects.map((project) => [project.id, project]));
 
   const tasks: Task[] = (Array.isArray(raw.tasks) ? raw.tasks : [])
@@ -225,10 +221,7 @@ function normalizeState(raw: unknown): AppState | null {
           note: asString(snippet.note),
           createdAt: asString(snippet.createdAt, new Date(0).toISOString()),
         }))
-    : seedSnippets.map((snippet) => ({
-        ...snippet,
-        spaceId: spaceIds.has(snippet.spaceId) ? snippet.spaceId : fallbackSpaceId,
-      }));
+    : [];
 
   const selectedSpaceId = spaceIds.has(asString(raw.selectedSpaceId))
     ? asString(raw.selectedSpaceId)
@@ -238,7 +231,7 @@ function normalizeState(raw: unknown): AppState | null {
 }
 
 export default function HomePage() {
-  const [state, setState] = useState<AppState>(seedState);
+  const [state, setState] = useState<AppState>(emptyState);
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [showSpaceForm, setShowSpaceForm] = useState(false);
@@ -283,7 +276,7 @@ export default function HomePage() {
         if (migrated) setState(migrated);
       }
     } catch {
-      // Se o armazenamento estiver indisponível ou corrompido, usa os dados iniciais.
+      // Se o armazenamento estiver indisponível ou corrompido, começa vazio.
     } finally {
       setLoaded(true);
     }
@@ -395,7 +388,6 @@ export default function HomePage() {
       description: spaceDescription.trim() || "Espaço personalizado.",
       color: spaceColor,
       symbol: (spaceSymbol.trim() || fallbackSymbol).slice(0, 2).toUpperCase(),
-      builtin: false,
       createdAt: new Date().toISOString(),
     };
 
@@ -409,17 +401,24 @@ export default function HomePage() {
     setSpaceSymbol("");
     setSpaceColor(COLOR_PRESETS[0]);
     setShowSpaceForm(false);
-    setView("projects");
+    setView("dashboard");
   }
 
   function deleteSpace(spaceId: string) {
     const space = state.spaces.find((item) => item.id === spaceId);
-    if (!space || space.builtin) return;
+    if (!space) return;
+    const isLastSpace = state.spaces.length === 1;
     const confirmed = window.confirm(
-      `Excluir o espaço "${space.name}"? Projetos, tarefas, planos e snippets dele também serão apagados deste aparelho.`,
+      isLastSpace
+        ? `Excluir o espaço "${space.name}"? Ele é o único espaço: projetos, tarefas, planos e snippets dele serão apagados deste navegador e o DY Tech Space voltará à tela inicial vazia.`
+        : `Excluir o espaço "${space.name}"? Projetos, tarefas, planos e snippets dele também serão apagados deste navegador.`,
     );
     if (!confirmed) return;
 
+    setTaskProjectId("");
+    setSnippetSearch("");
+    setShowSpaceForm(false);
+    if (isLastSpace) setView("dashboard");
     setState((current) => {
       const spaces = current.spaces.filter((item) => item.id !== spaceId);
       return {
@@ -430,10 +429,34 @@ export default function HomePage() {
         snippets: current.snippets.filter((snippet) => snippet.spaceId !== spaceId),
         selectedSpaceId:
           current.selectedSpaceId === spaceId
-            ? spaces[0].id
+            ? (spaces[0]?.id ?? "")
             : current.selectedSpaceId,
       };
     });
+  }
+
+  function resetLocalData() {
+    const confirmed = window.confirm(
+      "Apagar os dados locais e recomeçar? Isso apaga todos os espaços, projetos, tarefas, planos de estudo e snippets salvos neste navegador, sem volta, e o DY Tech Space volta à tela inicial vazia.",
+    );
+    if (!confirmed) return;
+
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Mesmo sem acesso ao armazenamento, o estado em memória é zerado abaixo
+      // e o efeito de salvamento grava o estado vazio em seguida.
+    }
+    setState(emptyState);
+    setView("dashboard");
+    setShowSpaceForm(false);
+    setSpaceName("");
+    setSpaceDescription("");
+    setSpaceSymbol("");
+    setSpaceColor(COLOR_PRESETS[0]);
+    setTaskProjectId("");
+    setSnippetSearch("");
+    setItemDrafts({});
   }
 
   function createProject(event: FormEvent) {
@@ -674,7 +697,88 @@ export default function HomePage() {
     }));
   }
 
-  if (!selectedSpace) return null;
+  function renderSpaceForm({
+    heading,
+    submitLabel,
+    className,
+  }: {
+    heading: string;
+    submitLabel: string;
+    className: string;
+  }) {
+    return (
+      <form className={`panel-form ${className}`} onSubmit={createSpace}>
+        <h2>{heading}</h2>
+        <label>
+          Nome
+          <input
+            value={spaceName}
+            onChange={(event) => setSpaceName(event.target.value)}
+            placeholder="Como você quer chamar este espaço?"
+            required
+            autoFocus
+          />
+        </label>
+        <label>
+          Descrição
+          <textarea
+            value={spaceDescription}
+            onChange={(event) => setSpaceDescription(event.target.value)}
+            placeholder="Para que este espaço serve?"
+            rows={2}
+          />
+        </label>
+        <div className="form-grid">
+          <label>
+            Símbolo
+            <input
+              value={spaceSymbol}
+              onChange={(event) =>
+                setSpaceSymbol(event.target.value.slice(0, 2))
+              }
+              placeholder="AB"
+              maxLength={2}
+            />
+          </label>
+          <label>
+            Cor
+            <input
+              type="color"
+              value={spaceColor}
+              onChange={(event) => setSpaceColor(event.target.value)}
+              aria-label="Cor do espaço"
+            />
+          </label>
+        </div>
+        <div className="color-presets" aria-label="Cores sugeridas">
+          {COLOR_PRESETS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              className={spaceColor === color ? "selected" : ""}
+              style={{ backgroundColor: color }}
+              onClick={() => setSpaceColor(color)}
+              aria-label={`Usar a cor ${color}`}
+            />
+          ))}
+        </div>
+        <button type="submit" className="primary-button">
+          {submitLabel}
+        </button>
+      </form>
+    );
+  }
+
+  if (!loaded) {
+    return (
+      <div className="loading-shell" role="status" aria-label="Carregando">
+        <div className="brand-mark" aria-hidden="true">
+          DY
+        </div>
+        <p>DY Tech Space</p>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -691,18 +795,26 @@ export default function HomePage() {
 
         <div className="sidebar-heading">
           <span>Espaços</span>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setShowSpaceForm((value) => !value)}
-            aria-label="Criar novo espaço"
-            aria-expanded={showSpaceForm}
-          >
-            +
-          </button>
+          {state.spaces.length > 0 && (
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setShowSpaceForm((value) => !value)}
+              aria-label="Criar novo espaço"
+              aria-expanded={showSpaceForm}
+            >
+              +
+            </button>
+          )}
         </div>
 
         <nav className="space-list" aria-label="Espaços">
+          {state.spaces.length === 0 && (
+            <p className="sidebar-empty">
+              Nenhum espaço criado ainda. O primeiro é você quem cria, do seu
+              jeito.
+            </p>
+          )}
           {state.spaces.map((space) => {
             const count = state.tasks.filter(
               (task) => task.spaceId === space.id && task.status !== "done",
@@ -731,90 +843,66 @@ export default function HomePage() {
                     <small>{count} tarefa(s) aberta(s)</small>
                   </span>
                 </button>
-                {!space.builtin && (
-                  <button
-                    type="button"
-                    className="delete-space"
-                    onClick={() => deleteSpace(space.id)}
-                    aria-label={`Excluir espaço ${space.name}`}
-                    title="Excluir espaço"
-                  >
-                    ×
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="delete-space"
+                  onClick={() => deleteSpace(space.id)}
+                  aria-label={`Excluir espaço ${space.name}`}
+                  title="Excluir espaço"
+                >
+                  ×
+                </button>
               </div>
             );
           })}
         </nav>
 
-        {showSpaceForm && (
-          <form className="panel-form space-form" onSubmit={createSpace}>
-            <h2>Novo espaço</h2>
-            <label>
-              Nome
-              <input
-                value={spaceName}
-                onChange={(event) => setSpaceName(event.target.value)}
-                placeholder="Ex.: Faculdade"
-                required
-                autoFocus
-              />
-            </label>
-            <label>
-              Descrição
-              <textarea
-                value={spaceDescription}
-                onChange={(event) => setSpaceDescription(event.target.value)}
-                placeholder="Para que este espaço serve?"
-                rows={2}
-              />
-            </label>
-            <div className="form-grid">
-              <label>
-                Símbolo
-                <input
-                  value={spaceSymbol}
-                  onChange={(event) =>
-                    setSpaceSymbol(event.target.value.slice(0, 2))
-                  }
-                  placeholder="DY"
-                  maxLength={2}
-                />
-              </label>
-              <label>
-                Cor
-                <input
-                  type="color"
-                  value={spaceColor}
-                  onChange={(event) => setSpaceColor(event.target.value)}
-                  aria-label="Cor do espaço"
-                />
-              </label>
-            </div>
-            <div className="color-presets" aria-label="Cores sugeridas">
-              {COLOR_PRESETS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  className={spaceColor === color ? "selected" : ""}
-                  style={{ backgroundColor: color }}
-                  onClick={() => setSpaceColor(color)}
-                  aria-label={`Usar a cor ${color}`}
-                />
-              ))}
-            </div>
-            <button type="submit" className="primary-button">
-              Criar espaço
-            </button>
-          </form>
-        )}
+        {showSpaceForm &&
+          renderSpaceForm({
+            heading: "Novo espaço",
+            submitLabel: "Criar espaço",
+            className: "space-form",
+          })}
 
         <p className="local-note">
-          Sprint 0.1: seus dados ficam salvos localmente neste navegador.
+          Seus dados ficam salvos localmente neste navegador.
         </p>
+        {state.spaces.length > 0 && (
+          <button
+            type="button"
+            className="reset-button"
+            onClick={resetLocalData}
+          >
+            Apagar dados locais e recomeçar
+          </button>
+        )}
       </aside>
 
       <main className="main-content">
+        {!selectedSpace ? (
+          <section className="welcome-panel" aria-label="Boas-vindas">
+            <p className="eyebrow">Bem-vindo ao DY Tech Space</p>
+            <h1>Comece do seu jeito</h1>
+            <p className="welcome-text">
+              Aqui não existe ambiente predefinido: o DY Tech Space começa
+              totalmente vazio, sem nenhum espaço pronto. Você cria o
+              primeiro espaço com o nome, a descrição, a cor e o símbolo que
+              quiser — para estudos, projetos, trabalho, vida pessoal ou
+              qualquer outra coisa — e depois organiza projetos, tarefas,
+              trilhas de estudo e snippets dentro dele.
+            </p>
+            {renderSpaceForm({
+              heading: "Seu primeiro espaço",
+              submitLabel: "Criar meu primeiro espaço",
+              className: "welcome-form",
+            })}
+            <p className="welcome-note">
+              Depois de criar, você pode adicionar outros espaços quando
+              quiser, cada um com as próprias abas de trabalho.
+            </p>
+          </section>
+        ) : (
+          <>
         <header className="page-header">
           <div>
             <p className="eyebrow">Espaço selecionado</p>
@@ -1661,6 +1749,8 @@ export default function HomePage() {
               </div>
             )}
           </section>
+        )}
+          </>
         )}
       </main>
     </div>

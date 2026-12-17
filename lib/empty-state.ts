@@ -1,0 +1,15 @@
+import type { AppState } from "./types";
+
+/**
+ * Estado de uma instalação nova: o DY Tech Space começa totalmente vazio.
+ * Nenhum espaço, projeto, tarefa, plano ou snippet vem predefinido; a pessoa
+ * cria o primeiro espaço do jeito dela na tela de boas-vindas.
+ */
+export const emptyState: AppState = {
+  spaces: [],
+  projects: [],
+  tasks: [],
+  plans: [],
+  snippets: [],
+  selectedSpaceId: "",
+};
