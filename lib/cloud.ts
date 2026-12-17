@@ -4,6 +4,12 @@ import {
   normalizeSprintWeek,
   normalizeTags,
 } from "./work-items";
+import {
+  normalizeDateISO,
+  normalizeMaterialUrl,
+  normalizeSessionMinutes,
+  normalizeWeeklyGoal,
+} from "./study";
 import type {
   AppState,
   Project,
@@ -13,6 +19,7 @@ import type {
   StudyItem,
   StudyItemStatus,
   StudyPlan,
+  StudySession,
   Task,
   TaskItemType,
   TaskStatus,
@@ -77,6 +84,9 @@ interface StudyPlanRow {
   title: string;
   description: string;
   area: string;
+  // Coluna da Sprint 3: opcional na leitura para o app continuar abrindo
+  // mesmo se supabase/sprint-3.sql ainda não tiver sido rodado no banco.
+  weekly_goal_minutes?: number | null;
   created_at: string;
 }
 
@@ -85,7 +95,20 @@ interface StudyItemRow {
   plan_id: string;
   title: string;
   status: StudyItemStatus;
+  // Colunas da Sprint 3 (opcionais na leitura, como acima).
+  material_url?: string | null;
+  review_date?: string | null;
   sort_order: number;
+}
+
+interface StudySessionRow {
+  id: string;
+  plan_id: string;
+  item_id: string | null;
+  session_date: string;
+  minutes: number;
+  note: string;
+  created_at: string;
 }
 
 interface SnippetRow {
@@ -155,6 +178,18 @@ function snippetFromRow(row: SnippetRow): Snippet {
   };
 }
 
+function sessionFromRow(row: StudySessionRow): StudySession {
+  return {
+    id: row.id,
+    planId: row.plan_id,
+    itemId: row.item_id ?? "",
+    date: normalizeDateISO(row.session_date),
+    minutes: normalizeSessionMinutes(row.minutes),
+    note: row.note ?? "",
+    createdAt: row.created_at,
+  };
+}
+
 /* Tradução app -> banco ---------------------------------------------- */
 
 function spaceToRow(userId: string, space: Space) {
@@ -211,6 +246,7 @@ function planToRow(userId: string, plan: StudyPlan) {
     title: plan.title,
     description: plan.description,
     area: plan.area,
+    weekly_goal_minutes: plan.weeklyGoalMinutes,
     created_at: plan.createdAt,
   };
 }
@@ -227,7 +263,22 @@ function itemToRow(
     plan_id: planId,
     title: item.title,
     status: item.status,
+    material_url: item.materialUrl || null,
+    review_date: item.reviewDate || null,
     sort_order: sortOrder,
+  };
+}
+
+function sessionToRow(userId: string, session: StudySession) {
+  return {
+    id: session.id,
+    user_id: userId,
+    plan_id: session.planId,
+    item_id: session.itemId || null,
+    session_date: session.date,
+    minutes: session.minutes,
+    note: session.note,
+    created_at: session.createdAt,
   };
 }
 
@@ -287,38 +338,96 @@ function taskRowWithoutSprint2(userId: string, task: Task) {
   return row;
 }
 
+/**
+ * Compatibilidade com banco ainda sem a Sprint 3 (colunas novas e a
+ * tabela study_sessions). A ordem certa é rodar supabase/sprint-3.sql
+ * ANTES de publicar esta versão. Se isso não acontecer, a leitura
+ * continua funcionando (colunas ausentes viram padrões e sessões vêm
+ * vazias) e a escrita tenta de novo sem os campos novos, para trilha e
+ * item não se perderem. Sessão não tem equivalente antigo: sem a
+ * tabela, ela não salva e o erro orienta a rodar o script.
+ */
+function isMissingSprint3(error: { message: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("weekly_goal_minutes") ||
+    message.includes("material_url") ||
+    message.includes("review_date") ||
+    message.includes("study_sessions") ||
+    message.includes("schema cache")
+  );
+}
+
+function warnMissingSprint3() {
+  console.warn(
+    "Banco sem a Sprint 3: rode supabase/sprint-3.sql no SQL Editor do Supabase para meta semanal, materiais, revisões e sessões serem salvos.",
+  );
+}
+
+function withoutKeys<T extends Record<string, unknown>>(
+  row: T,
+  keys: string[],
+): Record<string, unknown> {
+  const copy = { ...row } as Record<string, unknown>;
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
 /** Carrega todos os dados do usuário logado e monta o estado do app. */
 export async function fetchCloudState(
   preferredSpaceId = "",
 ): Promise<AppState> {
   const db = client();
-  const [spaces, projects, tasks, plans, items, snippets] = await Promise.all([
-    db.from("spaces").select("*").order("created_at", { ascending: true }),
-    db.from("projects").select("*").order("created_at", { ascending: false }),
-    db.from("tasks").select("*").order("created_at", { ascending: false }),
-    db
-      .from("study_plans")
-      .select("*")
-      .order("created_at", { ascending: false }),
-    db
-      .from("study_items")
-      .select("*")
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-    db.from("snippets").select("*").order("created_at", { ascending: false }),
-  ]);
+  const [spaces, projects, tasks, plans, items, sessions, snippets] =
+    await Promise.all([
+      db.from("spaces").select("*").order("created_at", { ascending: true }),
+      db
+        .from("projects")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      db.from("tasks").select("*").order("created_at", { ascending: false }),
+      db
+        .from("study_plans")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      db
+        .from("study_items")
+        .select("*")
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      db
+        .from("study_sessions")
+        .select("*")
+        .order("session_date", { ascending: false })
+        .order("created_at", { ascending: false }),
+      db
+        .from("snippets")
+        .select("*")
+        .order("created_at", { ascending: false }),
+    ]);
 
   check(spaces.error, "carregar os espaços");
   check(projects.error, "carregar os projetos");
   check(tasks.error, "carregar as tarefas");
   check(plans.error, "carregar os planos de estudo");
   check(items.error, "carregar os itens de estudo");
+  // Sem a tabela da Sprint 3, sessões simplesmente vêm vazias.
+  if (sessions.error && !isMissingSprint3(sessions.error)) {
+    check(sessions.error, "carregar as sessões de estudo");
+  }
   check(snippets.error, "carregar os snippets");
 
   const itemsByPlan = new Map<string, StudyItem[]>();
   for (const row of (items.data ?? []) as StudyItemRow[]) {
     const list = itemsByPlan.get(row.plan_id) ?? [];
-    list.push({ id: row.id, title: row.title, status: row.status });
+    list.push({
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      materialUrl: normalizeMaterialUrl(row.material_url),
+      reviewDate: normalizeDateISO(row.review_date),
+    });
     itemsByPlan.set(row.plan_id, list);
   }
 
@@ -339,9 +448,15 @@ export async function fetchCloudState(
       title: row.title,
       description: row.description,
       area: row.area,
+      weeklyGoalMinutes: normalizeWeeklyGoal(row.weekly_goal_minutes),
       items: itemsByPlan.get(row.id) ?? [],
       createdAt: row.created_at,
     })),
+    sessions: sessions.error
+      ? []
+      : ((sessions.data ?? []) as StudySessionRow[])
+          .map(sessionFromRow)
+          .filter((session) => session.date && session.minutes > 0),
     snippets: ((snippets.data ?? []) as SnippetRow[]).map(snippetFromRow),
     selectedSpaceId,
   };
@@ -449,10 +564,33 @@ export async function deleteTask(taskId: string) {
 }
 
 export async function insertPlan(userId: string, plan: StudyPlan) {
-  const { error } = await client()
+  const db = client();
+  const { error } = await db
     .from("study_plans")
     .insert(planToRow(userId, plan));
+  if (isMissingSprint3(error)) {
+    warnMissingSprint3();
+    const retry = await db
+      .from("study_plans")
+      .insert(withoutKeys(planToRow(userId, plan), ["weekly_goal_minutes"]));
+    check(retry.error, "salvar o plano de estudo na nuvem");
+    return;
+  }
   check(error, "salvar o plano de estudo na nuvem");
+}
+
+/** Atualiza a meta semanal (minutos) de uma trilha; 0 = sem meta. */
+export async function updatePlanGoal(planId: string, weeklyGoalMinutes: number) {
+  const { error } = await client()
+    .from("study_plans")
+    .update({ weekly_goal_minutes: weeklyGoalMinutes })
+    .eq("id", planId);
+  if (isMissingSprint3(error)) {
+    // Sem a coluna, não há onde salvar: avisa e mantém o app utilizável.
+    warnMissingSprint3();
+    return;
+  }
+  check(error, "atualizar a meta semanal da trilha");
 }
 
 export async function deletePlan(planId: string) {
@@ -469,10 +607,51 @@ export async function insertStudyItem(
   item: StudyItem,
   sortOrder: number,
 ) {
-  const { error } = await client()
+  const db = client();
+  const { error } = await db
     .from("study_items")
     .insert(itemToRow(userId, planId, item, sortOrder));
+  if (isMissingSprint3(error)) {
+    warnMissingSprint3();
+    const retry = await db
+      .from("study_items")
+      .insert(
+        withoutKeys(itemToRow(userId, planId, item, sortOrder), [
+          "material_url",
+          "review_date",
+        ]),
+      );
+    check(retry.error, "salvar o item de estudo na nuvem");
+    return;
+  }
   check(error, "salvar o item de estudo na nuvem");
+}
+
+/**
+ * Atualiza status, material e revisão de um item. Sem as colunas da
+ * Sprint 3, salva só o status (o comportamento antigo).
+ */
+export async function updateStudyItem(item: StudyItem) {
+  const db = client();
+  const fields = {
+    status: item.status,
+    material_url: item.materialUrl || null,
+    review_date: item.reviewDate || null,
+  };
+  const { error } = await db
+    .from("study_items")
+    .update(fields)
+    .eq("id", item.id);
+  if (isMissingSprint3(error)) {
+    warnMissingSprint3();
+    const retry = await db
+      .from("study_items")
+      .update({ status: item.status })
+      .eq("id", item.id);
+    check(retry.error, "atualizar o item de estudo");
+    return;
+  }
+  check(error, "atualizar o item de estudo");
 }
 
 export async function updateStudyItemStatus(
@@ -484,6 +663,31 @@ export async function updateStudyItemStatus(
     .update({ status })
     .eq("id", itemId);
   check(error, "atualizar o item de estudo");
+}
+
+export async function insertStudySession(userId: string, session: StudySession) {
+  const { error } = await client()
+    .from("study_sessions")
+    .insert(sessionToRow(userId, session));
+  if (isMissingSprint3(error)) {
+    warnMissingSprint3();
+    throw new Error(
+      "As sessões de estudo ainda não estão ativadas no banco. Rode supabase/sprint-3.sql no SQL Editor do Supabase e tente de novo.",
+    );
+  }
+  check(error, "salvar a sessão de estudo na nuvem");
+}
+
+export async function deleteStudySession(sessionId: string) {
+  const { error } = await client()
+    .from("study_sessions")
+    .delete()
+    .eq("id", sessionId);
+  if (isMissingSprint3(error)) {
+    warnMissingSprint3();
+    return;
+  }
+  check(error, "excluir a sessão de estudo na nuvem");
 }
 
 export async function deleteStudyItem(itemId: string) {
@@ -520,6 +724,7 @@ export async function importLocalState(userId: string, local: AppState) {
   const spaceIds = new Map<string, string>();
   const projectIds = new Map<string, string>();
   const planIds = new Map<string, string>();
+  const itemIds = new Map<string, string>();
 
   const spaces = local.spaces.map((space) => {
     const id = crypto.randomUUID();
@@ -560,19 +765,60 @@ export async function importLocalState(userId: string, local: AppState) {
     });
   if (plans.length > 0) {
     const { error } = await db.from("study_plans").insert(plans);
-    check(error, "importar os planos de estudo");
+    if (isMissingSprint3(error)) {
+      warnMissingSprint3();
+      const legacy = plans.map((row) =>
+        withoutKeys(row, ["weekly_goal_minutes"]),
+      );
+      const retry = await db.from("study_plans").insert(legacy);
+      check(retry.error, "importar os planos de estudo");
+    } else {
+      check(error, "importar os planos de estudo");
+    }
   }
 
   const items = local.plans.flatMap((plan) => {
     const newPlanId = planIds.get(plan.id);
     if (!newPlanId) return [];
-    return plan.items.map((item, index) =>
-      itemToRow(userId, newPlanId, { ...item, id: crypto.randomUUID() }, index),
-    );
+    return plan.items.map((item, index) => {
+      const id = crypto.randomUUID();
+      itemIds.set(item.id, id);
+      return itemToRow(userId, newPlanId, { ...item, id }, index);
+    });
   });
   if (items.length > 0) {
     const { error } = await db.from("study_items").insert(items);
-    check(error, "importar os itens de estudo");
+    if (isMissingSprint3(error)) {
+      warnMissingSprint3();
+      const legacy = items.map((row) =>
+        withoutKeys(row, ["material_url", "review_date"]),
+      );
+      const retry = await db.from("study_items").insert(legacy);
+      check(retry.error, "importar os itens de estudo");
+    } else {
+      check(error, "importar os itens de estudo");
+    }
+  }
+
+  const sessions = local.sessions
+    .filter((session) => planIds.has(session.planId))
+    .map((session) =>
+      sessionToRow(userId, {
+        ...session,
+        id: crypto.randomUUID(),
+        planId: planIds.get(session.planId) as string,
+        itemId: itemIds.get(session.itemId) ?? "",
+      }),
+    );
+  if (sessions.length > 0) {
+    const { error } = await db.from("study_sessions").insert(sessions);
+    if (isMissingSprint3(error)) {
+      // Sem a tabela, o resto da importação já entrou; as sessões ficam
+      // só na cópia local até o script da Sprint 3 ser rodado.
+      warnMissingSprint3();
+    } else {
+      check(error, "importar as sessões de estudo");
+    }
   }
 
   const tasks = local.tasks

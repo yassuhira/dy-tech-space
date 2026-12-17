@@ -10,6 +10,7 @@ export const emptyState: AppState = {
   projects: [],
   tasks: [],
   plans: [],
+  sessions: [],
   snippets: [],
   selectedSpaceId: "",
 };

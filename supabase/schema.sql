@@ -152,6 +152,7 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- study_plans: trilhas de estudo de um espaço.
+-- Sprint 3: weekly_goal_minutes é a meta semanal em minutos (0 = sem meta).
 -- ---------------------------------------------------------------------
 create table if not exists public.study_plans (
   id uuid primary key default gen_random_uuid(),
@@ -162,6 +163,9 @@ create table if not exists public.study_plans (
   title text not null,
   description text not null default '',
   area text not null default 'Geral',
+  weekly_goal_minutes integer not null default 0
+    constraint study_plans_weekly_goal_check
+    check (weekly_goal_minutes >= 0 and weekly_goal_minutes <= 10080),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -169,6 +173,8 @@ create table if not exists public.study_plans (
 -- ---------------------------------------------------------------------
 -- study_items: módulos/itens de uma trilha, com ordem de exibição.
 -- Excluir a trilha apaga os itens dela (cascade).
+-- Sprint 3: material_url (link http/https do material) e review_date
+-- (data da próxima revisão; null = não agendada).
 -- ---------------------------------------------------------------------
 create table if not exists public.study_items (
   id uuid primary key default gen_random_uuid(),
@@ -179,7 +185,33 @@ create table if not exists public.study_items (
   title text not null,
   status text not null default 'a_fazer'
     check (status in ('a_fazer', 'estudando', 'concluido')),
+  material_url text
+    constraint study_items_material_url_check
+    check (material_url is null or material_url ~* '^https?://'),
+  review_date date,
   sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- study_sessions: sessões de estudo registradas.
+-- plan_id é obrigatório e some junto com a trilha (cascade). item_id é
+-- opcional: excluir o item apenas desvincula a sessão (set null), para
+-- os minutos continuarem contando na trilha.
+-- ---------------------------------------------------------------------
+create table if not exists public.study_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  plan_id uuid not null
+    references public.study_plans (id) on delete cascade,
+  item_id uuid
+    references public.study_items (id) on delete set null,
+  session_date date not null default current_date,
+  minutes integer not null
+    check (minutes > 0 and minutes <= 1440),
+  note text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -200,6 +232,57 @@ create table if not exists public.snippets (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Bancos criados antes da Sprint 3 (tabelas já existentes sem as
+-- colunas novas): o mesmo ajuste de supabase/sprint-3.sql, para este
+-- arquivo continuar servindo tanto para instalação nova quanto para
+-- atualização. Registros existentes ganham os padrões, nada é apagado.
+-- weekly_goal_minutes: meta semanal da trilha, em minutos (0 = sem meta).
+alter table public.study_plans
+  add column if not exists weekly_goal_minutes integer not null default 0;
+
+-- material_url: link http/https do material do item (null = sem material).
+alter table public.study_items
+  add column if not exists material_url text;
+
+-- review_date: data da próxima revisão do item (null = não agendada).
+alter table public.study_items
+  add column if not exists review_date date;
+
+-- Limites dos valores novos. Os blocos DO tornam a criação das
+-- restrições segura para rodar o script de novo.
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'study_plans_weekly_goal_check'
+      and conrelid = 'public.study_plans'::regclass
+  ) then
+    alter table public.study_plans
+      add constraint study_plans_weekly_goal_check
+      check (weekly_goal_minutes >= 0 and weekly_goal_minutes <= 10080);
+  end if;
+end
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'study_items_material_url_check'
+      and conrelid = 'public.study_items'::regclass
+  ) then
+    alter table public.study_items
+      add constraint study_items_material_url_check
+      check (
+        material_url is null
+        or material_url ~* '^https?://'
+      );
+  end if;
+end
+$$;
 
 -- ---------------------------------------------------------------------
 -- Índices: aceleram as consultas mais comuns (por dono e por espaço).
@@ -230,6 +313,16 @@ create index if not exists study_items_user_id_idx
   on public.study_items (user_id);
 create index if not exists study_items_plan_id_idx
   on public.study_items (plan_id);
+create index if not exists study_items_review_date_idx
+  on public.study_items (review_date);
+create index if not exists study_sessions_user_id_idx
+  on public.study_sessions (user_id);
+create index if not exists study_sessions_plan_id_idx
+  on public.study_sessions (plan_id);
+create index if not exists study_sessions_item_id_idx
+  on public.study_sessions (item_id);
+create index if not exists study_sessions_date_idx
+  on public.study_sessions (session_date);
 create index if not exists snippets_user_id_idx
   on public.snippets (user_id);
 create index if not exists snippets_space_id_idx
@@ -263,6 +356,11 @@ create trigger study_items_set_updated_at
   before update on public.study_items
   for each row execute function public.set_updated_at();
 
+drop trigger if exists study_sessions_set_updated_at on public.study_sessions;
+create trigger study_sessions_set_updated_at
+  before update on public.study_sessions
+  for each row execute function public.set_updated_at();
+
 drop trigger if exists snippets_set_updated_at on public.snippets;
 create trigger snippets_set_updated_at
   before update on public.snippets
@@ -286,6 +384,7 @@ alter table public.projects enable row level security;
 alter table public.tasks enable row level security;
 alter table public.study_plans enable row level security;
 alter table public.study_items enable row level security;
+alter table public.study_sessions enable row level security;
 alter table public.snippets enable row level security;
 
 -- spaces ---------------------------------------------------------------
@@ -463,6 +562,60 @@ create policy "study_items_update_own" on public.study_items
 
 drop policy if exists "study_items_delete_own" on public.study_items;
 create policy "study_items_delete_own" on public.study_items
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- study_sessions -------------------------------------------------------
+drop policy if exists "study_sessions_select_own" on public.study_sessions;
+create policy "study_sessions_select_own" on public.study_sessions
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "study_sessions_insert_own" on public.study_sessions;
+create policy "study_sessions_insert_own" on public.study_sessions
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.study_plans
+      where study_plans.id = plan_id
+        and study_plans.user_id = auth.uid()
+    )
+    and (
+      item_id is null
+      or exists (
+        select 1 from public.study_items
+        where study_items.id = item_id
+          and study_items.user_id = auth.uid()
+          and study_items.plan_id = study_sessions.plan_id
+      )
+    )
+  );
+
+drop policy if exists "study_sessions_update_own" on public.study_sessions;
+create policy "study_sessions_update_own" on public.study_sessions
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.study_plans
+      where study_plans.id = plan_id
+        and study_plans.user_id = auth.uid()
+    )
+    and (
+      item_id is null
+      or exists (
+        select 1 from public.study_items
+        where study_items.id = item_id
+          and study_items.user_id = auth.uid()
+          and study_items.plan_id = study_sessions.plan_id
+      )
+    )
+  );
+
+drop policy if exists "study_sessions_delete_own" on public.study_sessions;
+create policy "study_sessions_delete_own" on public.study_sessions
   for delete to authenticated
   using (auth.uid() = user_id);
 

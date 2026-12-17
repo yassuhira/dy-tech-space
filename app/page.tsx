@@ -18,14 +18,29 @@ import {
   sprintRelativeLabel,
   todayISO,
 } from "@/lib/work-items";
+import {
+  DEFAULT_WEEKLY_GOAL_MINUTES,
+  addDaysISO,
+  currentWeekRange,
+  formatMinutes,
+  lastSevenDays,
+  minutesBetween,
+  normalizeDateISO,
+  normalizeMaterialUrl,
+  normalizeSessionMinutes,
+  normalizeWeeklyGoal,
+  studyStreak,
+} from "@/lib/study";
 import type {
   AppState,
   Project,
   ProjectStatus,
   ProjectType,
   Snippet,
+  StudyItem,
   StudyItemStatus,
   StudyPlan,
+  StudySession,
   Task,
   TaskItemType,
   TaskPriority,
@@ -237,6 +252,8 @@ function normalizeState(raw: unknown): AppState | null {
       title: asString(plan.title),
       description: asString(plan.description),
       area: asString(plan.area, "Geral"),
+      // Sprint 3: trilhas antigas não têm meta e ganham 0 (sem meta).
+      weeklyGoalMinutes: normalizeWeeklyGoal(plan.weeklyGoalMinutes),
       createdAt: asString(plan.createdAt, new Date(0).toISOString()),
       items: (Array.isArray(plan.items) ? plan.items : [])
         .filter(isRecord)
@@ -249,6 +266,9 @@ function normalizeState(raw: unknown): AppState | null {
             : item.done === true
               ? "concluido"
               : "a_fazer") as StudyItemStatus,
+          // Sprint 3: itens antigos ganham material/revisão vazios.
+          materialUrl: normalizeMaterialUrl(item.materialUrl),
+          reviewDate: normalizeDateISO(item.reviewDate),
         })),
     }));
 
@@ -272,11 +292,38 @@ function normalizeState(raw: unknown): AppState | null {
         }))
     : [];
 
+  const planById = new Map(plans.map((plan) => [plan.id, plan]));
+  const sessions: StudySession[] = (Array.isArray(raw.sessions)
+    ? raw.sessions
+    : []
+  )
+    .filter(isRecord)
+    .filter(
+      (session) =>
+        asString(session.id) &&
+        planById.has(asString(session.planId)) &&
+        normalizeDateISO(session.date) &&
+        normalizeSessionMinutes(session.minutes) > 0,
+    )
+    .map((session) => {
+      const plan = planById.get(asString(session.planId)) as StudyPlan;
+      const itemId = asString(session.itemId);
+      return {
+        id: asString(session.id),
+        planId: plan.id,
+        itemId: plan.items.some((item) => item.id === itemId) ? itemId : "",
+        date: normalizeDateISO(session.date),
+        minutes: normalizeSessionMinutes(session.minutes),
+        note: asString(session.note),
+        createdAt: asString(session.createdAt, new Date(0).toISOString()),
+      };
+    });
+
   const selectedSpaceId = spaceIds.has(asString(raw.selectedSpaceId))
     ? asString(raw.selectedSpaceId)
     : fallbackSpaceId;
 
-  return { spaces, projects, tasks, plans, snippets, selectedSpaceId };
+  return { spaces, projects, tasks, plans, sessions, snippets, selectedSpaceId };
 }
 
 export default function HomePage() {
@@ -337,7 +384,19 @@ export default function HomePage() {
   const [planTitle, setPlanTitle] = useState("");
   const [planDescription, setPlanDescription] = useState("");
   const [planArea, setPlanArea] = useState("");
+  const [planGoal, setPlanGoal] = useState(
+    String(DEFAULT_WEEKLY_GOAL_MINUTES),
+  );
   const [itemDrafts, setItemDrafts] = useState<Record<string, string>>({});
+  const [itemLinkDrafts, setItemLinkDrafts] = useState<
+    Record<string, string>
+  >({});
+  const [goalDrafts, setGoalDrafts] = useState<Record<string, string>>({});
+  const [sessionPlanId, setSessionPlanId] = useState("");
+  const [sessionItemId, setSessionItemId] = useState("");
+  const [sessionMinutes, setSessionMinutes] = useState("25");
+  const [sessionDate, setSessionDate] = useState(todayISO());
+  const [sessionNote, setSessionNote] = useState("");
 
   const [snippetTitle, setSnippetTitle] = useState("");
   const [snippetLanguage, setSnippetLanguage] = useState("");
@@ -535,6 +594,14 @@ export default function HomePage() {
     () => state.plans.filter((plan) => plan.spaceId === selectedSpace?.id),
     [selectedSpace?.id, state.plans],
   );
+  const spacePlanIds = useMemo(
+    () => new Set(spacePlans.map((plan) => plan.id)),
+    [spacePlans],
+  );
+  const spaceSessions = useMemo(
+    () => state.sessions.filter((session) => spacePlanIds.has(session.planId)),
+    [spacePlanIds, state.sessions],
+  );
   const spaceSnippets = useMemo(() => {
     const term = snippetSearch.trim().toLowerCase();
     return state.snippets.filter((snippet) => {
@@ -668,6 +735,50 @@ export default function HomePage() {
       ? 0
       : Math.round((doneStudyItems / totalStudyItems) * 100);
 
+  // Sprint 3: semana de estudo (segunda a domingo), gráfico de 7 dias,
+  // sequência e revisões pendentes do espaço selecionado.
+  const weekRange = currentWeekRange();
+  const weekStudyMinutes = minutesBetween(
+    spaceSessions,
+    weekRange.start,
+    weekRange.end,
+  );
+  const weekGoalTotal = spacePlans.reduce(
+    (total, plan) => total + plan.weeklyGoalMinutes,
+    0,
+  );
+  const studyChart = lastSevenDays(spaceSessions);
+  const studyChartMax = Math.max(...studyChart.map((day) => day.minutes), 1);
+  const currentStreak = studyStreak(spaceSessions);
+  const planWeekMinutes = (planId: string) =>
+    minutesBetween(
+      spaceSessions.filter((session) => session.planId === planId),
+      weekRange.start,
+      weekRange.end,
+    );
+  const pendingReviews = spacePlans
+    .flatMap((plan) =>
+      plan.items
+        .filter((item) => item.reviewDate && item.reviewDate <= today)
+        .map((item) => ({ plan, item })),
+    )
+    .sort((a, b) => a.item.reviewDate.localeCompare(b.item.reviewDate));
+  const upcomingReviews = spacePlans.reduce(
+    (total, plan) =>
+      total +
+      plan.items.filter((item) => item.reviewDate && item.reviewDate > today)
+        .length,
+    0,
+  );
+  const recentSessions = [...spaceSessions]
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
+    )
+    .slice(0, 10);
+  const sessionPlan =
+    spacePlans.find((plan) => plan.id === sessionPlanId) ?? spacePlans[0];
+
   const upcomingTasks = useMemo(
     () =>
       [...openTasks]
@@ -710,6 +821,8 @@ export default function HomePage() {
     setBacklogSearch("");
     setBacklogTag("all");
     setSnippetSearch("");
+    setSessionPlanId("");
+    setSessionItemId("");
     setState((current) => ({ ...current, selectedSpaceId: spaceId }));
   }
 
@@ -770,6 +883,11 @@ export default function HomePage() {
         projects: current.projects.filter((project) => project.spaceId !== spaceId),
         tasks: current.tasks.filter((task) => task.spaceId !== spaceId),
         plans: current.plans.filter((plan) => plan.spaceId !== spaceId),
+        sessions: current.sessions.filter((session) =>
+          current.plans.some(
+            (plan) => plan.id === session.planId && plan.spaceId !== spaceId,
+          ),
+        ),
         snippets: current.snippets.filter((snippet) => snippet.spaceId !== spaceId),
         selectedSpaceId:
           current.selectedSpaceId === spaceId
@@ -976,6 +1094,7 @@ export default function HomePage() {
       title,
       description: planDescription.trim(),
       area: planArea.trim() || "Geral",
+      weeklyGoalMinutes: normalizeWeeklyGoal(planGoal),
       items: [],
       createdAt: new Date().toISOString(),
     };
@@ -984,14 +1103,42 @@ export default function HomePage() {
     setPlanTitle("");
     setPlanDescription("");
     setPlanArea("");
+    setPlanGoal(String(DEFAULT_WEEKLY_GOAL_MINUTES));
+  }
+
+  function savePlanGoal(plan: StudyPlan) {
+    const weeklyGoalMinutes = normalizeWeeklyGoal(
+      goalDrafts[plan.id] ?? String(plan.weeklyGoalMinutes),
+    );
+    setState((current) => ({
+      ...current,
+      plans: current.plans.map((item) =>
+        item.id === plan.id ? { ...item, weeklyGoalMinutes } : item,
+      ),
+    }));
+    syncCloud(() => cloud.updatePlanGoal(plan.id, weeklyGoalMinutes));
   }
 
   function addPlanItem(event: FormEvent, planId: string) {
     event.preventDefault();
     const title = (itemDrafts[planId] ?? "").trim();
     if (!title) return;
+    const rawLink = (itemLinkDrafts[planId] ?? "").trim();
+    const materialUrl = normalizeMaterialUrl(rawLink);
+    if (rawLink && !materialUrl) {
+      window.alert(
+        "Link do material inválido. Cole um endereço http:// ou https:// válido, ou deixe o campo vazio.",
+      );
+      return;
+    }
 
-    const item = { id: uid(), title, status: "a_fazer" as StudyItemStatus };
+    const item: StudyItem = {
+      id: uid(),
+      title,
+      status: "a_fazer",
+      materialUrl,
+      reviewDate: "",
+    };
     const sortOrder =
       state.plans.find((plan) => plan.id === planId)?.items.length ?? 0;
     setState((current) => ({
@@ -1003,14 +1150,11 @@ export default function HomePage() {
       ),
     }));
     setItemDrafts((current) => ({ ...current, [planId]: "" }));
+    setItemLinkDrafts((current) => ({ ...current, [planId]: "" }));
     syncCloud((userId) => cloud.insertStudyItem(userId, planId, item, sortOrder));
   }
 
-  function changePlanItemStatus(
-    planId: string,
-    itemId: string,
-    status: StudyItemStatus,
-  ) {
+  function updatePlanItem(planId: string, updated: StudyItem) {
     setState((current) => ({
       ...current,
       plans: current.plans.map((plan) =>
@@ -1018,13 +1162,91 @@ export default function HomePage() {
           ? {
               ...plan,
               items: plan.items.map((item) =>
-                item.id === itemId ? { ...item, status } : item,
+                item.id === updated.id ? updated : item,
               ),
             }
           : plan,
       ),
     }));
-    syncCloud(() => cloud.updateStudyItemStatus(itemId, status));
+    syncCloud(() => cloud.updateStudyItem(updated));
+  }
+
+  function changePlanItemStatus(
+    planId: string,
+    item: StudyItem,
+    status: StudyItemStatus,
+  ) {
+    updatePlanItem(planId, { ...item, status });
+  }
+
+  /** Agenda a próxima revisão para daqui a N dias (ou limpa com null). */
+  function scheduleReview(planId: string, item: StudyItem, days: number | null) {
+    updatePlanItem(planId, {
+      ...item,
+      reviewDate: days === null ? "" : addDaysISO(today, days),
+    });
+  }
+
+  /**
+   * Revisão feita: ou reagenda para daqui a 7 dias (repetição espaçada
+   * simples) ou encerra as revisões deste item. A escolha é do botão.
+   */
+  function editItemMaterial(planId: string, item: StudyItem) {
+    const raw = window.prompt(
+      "Link do material (http:// ou https://). Deixe vazio para remover.",
+      item.materialUrl,
+    );
+    if (raw === null) return;
+    const materialUrl = normalizeMaterialUrl(raw);
+    if (raw.trim() && !materialUrl) {
+      window.alert("Link inválido. Cole um endereço http:// ou https:// válido.");
+      return;
+    }
+    updatePlanItem(planId, { ...item, materialUrl });
+  }
+
+  function completeReview(planId: string, item: StudyItem, againIn7Days: boolean) {
+    updatePlanItem(planId, {
+      ...item,
+      reviewDate: againIn7Days ? addDaysISO(today, 7) : "",
+    });
+  }
+
+  function createSession(event: FormEvent) {
+    event.preventDefault();
+    if (!sessionPlan) return;
+    const minutes = normalizeSessionMinutes(sessionMinutes);
+    const date = normalizeDateISO(sessionDate) || today;
+    if (minutes <= 0) {
+      window.alert("Informe quantos minutos você estudou (maior que zero).");
+      return;
+    }
+    const itemId = sessionPlan.items.some((item) => item.id === sessionItemId)
+      ? sessionItemId
+      : "";
+    const session: StudySession = {
+      id: uid(),
+      planId: sessionPlan.id,
+      itemId,
+      date,
+      minutes,
+      note: sessionNote.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    setState((current) => ({
+      ...current,
+      sessions: [session, ...current.sessions],
+    }));
+    syncCloud((userId) => cloud.insertStudySession(userId, session));
+    setSessionNote("");
+  }
+
+  function deleteSession(session: StudySession) {
+    setState((current) => ({
+      ...current,
+      sessions: current.sessions.filter((item) => item.id !== session.id),
+    }));
+    syncCloud(() => cloud.deleteStudySession(session.id));
   }
 
   function deletePlanItem(planId: string, itemId: string) {
@@ -1034,6 +1256,10 @@ export default function HomePage() {
         plan.id === planId
           ? { ...plan, items: plan.items.filter((item) => item.id !== itemId) }
           : plan,
+      ),
+      // As sessões do item continuam contando para a trilha, sem item.
+      sessions: current.sessions.map((session) =>
+        session.itemId === itemId ? { ...session, itemId: "" } : session,
       ),
     }));
     syncCloud(() => cloud.deleteStudyItem(itemId));
@@ -1045,6 +1271,7 @@ export default function HomePage() {
     setState((current) => ({
       ...current,
       plans: current.plans.filter((item) => item.id !== plan.id),
+      sessions: current.sessions.filter((session) => session.planId !== plan.id),
     }));
     syncCloud(() => cloud.deletePlan(plan.id));
   }
@@ -1520,7 +1747,8 @@ export default function HomePage() {
               {importCandidate.spaces.length} espaço(s),{" "}
               {importCandidate.projects.length} projeto(s),{" "}
               {importCandidate.tasks.length} tarefa(s),{" "}
-              {importCandidate.plans.length} plano(s) de estudo e{" "}
+              {importCandidate.plans.length} plano(s) de estudo,{" "}
+              {importCandidate.sessions.length} sessão(ões) de estudo e{" "}
               {importCandidate.snippets.length} snippet(s) salvos localmente
               de antes do login, e sua conta na nuvem ainda está vazia. Quer
               importar tudo para a conta? Os dados locais não são apagados.
@@ -1647,6 +1875,33 @@ export default function HomePage() {
                 <small>Comandos e trechos salvos</small>
               </article>
               <article className="metric-card">
+                <span>Estudo na semana</span>
+                <strong>{formatMinutes(weekStudyMinutes)}</strong>
+                <small>
+                  {weekGoalTotal > 0
+                    ? `Meta do espaço: ${formatMinutes(weekGoalTotal)} por semana`
+                    : "Sem meta semanal neste espaço"}{" "}
+                  · sequência de {currentStreak} dia(s)
+                </small>
+                {weekGoalTotal > 0 && (
+                  <div className="progress-track" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.min(100, Math.round((weekStudyMinutes / weekGoalTotal) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                )}
+              </article>
+              <article className="metric-card">
+                <span>Revisões pendentes</span>
+                <strong>{pendingReviews.length}</strong>
+                <small>
+                  Vencidas ou de hoje neste espaço · {upcomingReviews}{" "}
+                  agendada(s) para depois
+                </small>
+              </article>
+              <article className="metric-card">
                 <span>Progresso de estudo</span>
                 <strong>{studyProgress}%</strong>
                 <small>
@@ -1673,7 +1928,11 @@ export default function HomePage() {
                 Board <span>{spaceTasks.length} tarefa(s) neste espaço</span>
               </button>
               <button type="button" onClick={() => setView("plans")}>
-                Estudos <span>{spacePlans.length} trilha(s) neste espaço</span>
+                Estudos{" "}
+                <span>
+                  {spacePlans.length} trilha(s) · {formatMinutes(weekStudyMinutes)}{" "}
+                  nesta semana
+                </span>
               </button>
               <button type="button" onClick={() => setView("snippets")}>
                 Snippets{" "}
@@ -2329,6 +2588,273 @@ export default function HomePage() {
 
         {view === "plans" && (
           <section aria-label={`Trilhas de estudo de ${selectedSpace.name}`}>
+            <div className="study-overview">
+              <article className="content-card study-chart-card">
+                <div className="card-heading">
+                  <div>
+                    <h2>Progresso de estudo</h2>
+                    <p>
+                      Minutos por dia nos últimos 7 dias neste espaço. Semana
+                      atual (segunda a domingo):{" "}
+                      <strong>{formatMinutes(weekStudyMinutes)}</strong>
+                      {weekGoalTotal > 0
+                        ? ` de ${formatMinutes(weekGoalTotal)} de meta`
+                        : " · sem meta semanal definida"}
+                      {" · "}sequência de {currentStreak} dia(s) estudando.
+                    </p>
+                  </div>
+                </div>
+                <div
+                  className="study-chart"
+                  role="img"
+                  aria-label={`Gráfico de minutos estudados por dia: ${studyChart
+                    .map((day) => `${day.label} ${day.minutes} minutos`)
+                    .join(", ")}`}
+                >
+                  {studyChart.map((day) => (
+                    <div
+                      className={`study-chart-day${day.isToday ? " today" : ""}`}
+                      key={day.date}
+                    >
+                      <span className="study-chart-value">
+                        {day.minutes > 0 ? day.minutes : ""}
+                      </span>
+                      <div className="study-chart-bar-track">
+                        <span
+                          style={{
+                            height: `${Math.max(
+                              day.minutes > 0 ? 8 : 0,
+                              Math.round((day.minutes / studyChartMax) * 100),
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="study-chart-label">
+                        {day.isToday ? "hoje" : day.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {spaceSessions.length === 0 && (
+                  <p className="empty-state">
+                    Nenhuma sessão registrada ainda. Registre a primeira no
+                    formulário ao lado e o gráfico começa a andar.
+                  </p>
+                )}
+              </article>
+
+              <form className="panel-form session-form" onSubmit={createSession}>
+                <div className="form-heading">
+                  <h2>Registrar sessão</h2>
+                  <p>Anote quanto você estudou, sem burocracia.</p>
+                </div>
+                <label>
+                  Trilha
+                  <select
+                    value={sessionPlan?.id ?? ""}
+                    onChange={(event) => {
+                      setSessionPlanId(event.target.value);
+                      setSessionItemId("");
+                    }}
+                    disabled={spacePlans.length === 0}
+                    required
+                  >
+                    {spacePlans.length === 0 && (
+                      <option value="">Crie uma trilha primeiro</option>
+                    )}
+                    {spacePlans.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Item (opcional)
+                  <select
+                    value={sessionItemId}
+                    onChange={(event) => setSessionItemId(event.target.value)}
+                    disabled={!sessionPlan || sessionPlan.items.length === 0}
+                  >
+                    <option value="">Trilha toda / revisão geral</option>
+                    {sessionPlan?.items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Minutos
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={sessionMinutes}
+                    onChange={(event) => setSessionMinutes(event.target.value)}
+                    required
+                  />
+                </label>
+                <div className="session-shortcuts" aria-label="Atalhos de minutos">
+                  {[15, 25, 50].map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      className={
+                        sessionMinutes === String(minutes)
+                          ? "secondary-button active-shortcut"
+                          : "secondary-button"
+                      }
+                      onClick={() => setSessionMinutes(String(minutes))}
+                    >
+                      {minutes} min
+                    </button>
+                  ))}
+                </div>
+                <label>
+                  Data
+                  <input
+                    type="date"
+                    value={sessionDate}
+                    max={today}
+                    onChange={(event) => setSessionDate(event.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  Anotação (opcional)
+                  <input
+                    value={sessionNote}
+                    onChange={(event) => setSessionNote(event.target.value)}
+                    placeholder="O que você estudou ou percebeu"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={spacePlans.length === 0}
+                >
+                  Salvar sessão
+                </button>
+              </form>
+            </div>
+
+            <div className="study-columns">
+              <article className="content-card">
+                <div className="card-heading">
+                  <div>
+                    <h2>Revisões</h2>
+                    <p>
+                      Vencidas e de hoje primeiro. Ao concluir um item, agende
+                      a revisão nos botões dele; aqui você marca como feita.
+                    </p>
+                  </div>
+                  <span className="chip chip-review">
+                    {pendingReviews.length} pendente(s)
+                  </span>
+                </div>
+                {pendingReviews.length === 0 ? (
+                  <p className="empty-state">
+                    Nenhuma revisão vencida ou para hoje.
+                    {upcomingReviews > 0
+                      ? ` Há ${upcomingReviews} agendada(s) para os próximos dias.`
+                      : " Conclua um item e agende a primeira revisão."}
+                  </p>
+                ) : (
+                  <ul className="review-list">
+                    {pendingReviews.map(({ plan, item }) => (
+                      <li key={item.id}>
+                        <div>
+                          <strong>{item.title}</strong>
+                          <small>
+                            {plan.title} ·{" "}
+                            {item.reviewDate < today
+                              ? `venceu em ${formatDueDate(item.reviewDate)}`
+                              : "revisar hoje"}
+                          </small>
+                        </div>
+                        <div className="review-actions">
+                          {item.materialUrl && (
+                            <a
+                              className="secondary-button review-link"
+                              href={item.materialUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Abrir material
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => completeReview(plan.id, item, true)}
+                          >
+                            Feita, revisar em 7 dias
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => completeReview(plan.id, item, false)}
+                          >
+                            Feita, encerrar
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+
+              <article className="content-card">
+                <div className="card-heading">
+                  <div>
+                    <h2>Sessões recentes</h2>
+                    <p>Últimos registros deste espaço.</p>
+                  </div>
+                </div>
+                {recentSessions.length === 0 ? (
+                  <p className="empty-state">
+                    Nenhuma sessão ainda neste espaço.
+                  </p>
+                ) : (
+                  <ul className="session-list">
+                    {recentSessions.map((session) => {
+                      const plan = spacePlans.find(
+                        (item) => item.id === session.planId,
+                      );
+                      const item = plan?.items.find(
+                        (entry) => entry.id === session.itemId,
+                      );
+                      return (
+                        <li key={session.id}>
+                          <div>
+                            <strong>
+                              {formatMinutes(session.minutes)} ·{" "}
+                              {formatDueDate(session.date)}
+                            </strong>
+                            <small>
+                              {plan?.title ?? "Trilha removida"}
+                              {item ? ` · ${item.title}` : ""}
+                              {session.note ? ` · ${session.note}` : ""}
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="delete-button"
+                            onClick={() => deleteSession(session)}
+                            aria-label={`Excluir sessão de ${formatMinutes(session.minutes)} em ${formatDueDate(session.date)}`}
+                            title="Excluir sessão"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </article>
+            </div>
+
             <form className="panel-form plan-form" onSubmit={createPlan}>
               <div>
                 <h2>Nova trilha em {selectedSpace.name}</h2>
@@ -2349,6 +2875,17 @@ export default function HomePage() {
                   value={planArea}
                   onChange={(event) => setPlanArea(event.target.value)}
                   placeholder="Ex.: Redes, Idiomas, Finanças"
+                />
+              </label>
+              <label>
+                Meta semanal (minutos, 0 = sem meta)
+                <input
+                  type="number"
+                  min={0}
+                  max={10080}
+                  step={5}
+                  value={planGoal}
+                  onChange={(event) => setPlanGoal(event.target.value)}
                 />
               </label>
               <label>
@@ -2379,12 +2916,27 @@ export default function HomePage() {
                   const studying = plan.items.filter(
                     (item) => item.status === "estudando",
                   ).length;
+                  const weekMinutes = planWeekMinutes(plan.id);
+                  const goalProgress =
+                    plan.weeklyGoalMinutes > 0
+                      ? Math.min(
+                          100,
+                          Math.round(
+                            (weekMinutes / plan.weeklyGoalMinutes) * 100,
+                          ),
+                        )
+                      : 0;
                   return (
                     <article className="plan-card" key={plan.id}>
                       <div className="card-heading">
                         <div>
                           <div className="chip-row">
                             <span className="chip chip-area">{plan.area}</span>
+                            <span className="chip chip-goal">
+                              {plan.weeklyGoalMinutes > 0
+                                ? `Meta: ${formatMinutes(plan.weeklyGoalMinutes)}/semana`
+                                : "Sem meta semanal"}
+                            </span>
                           </div>
                           <h2>{plan.title}</h2>
                           {plan.description && <p>{plan.description}</p>}
@@ -2418,6 +2970,60 @@ export default function HomePage() {
                         <span style={{ width: `${progress}%` }} />
                       </div>
 
+                      <div className="plan-goal">
+                        <div className="plan-progress-label">
+                          <span>
+                            Esta semana: {formatMinutes(weekMinutes)}
+                            {plan.weeklyGoalMinutes > 0
+                              ? ` de ${formatMinutes(plan.weeklyGoalMinutes)}`
+                              : " (sem meta)"}
+                          </span>
+                          {plan.weeklyGoalMinutes > 0 && (
+                            <strong>{goalProgress}%</strong>
+                          )}
+                        </div>
+                        {plan.weeklyGoalMinutes > 0 && (
+                          <div
+                            className="progress-track goal-track"
+                            role="progressbar"
+                            aria-label={`Meta semanal de ${plan.title}`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={goalProgress}
+                          >
+                            <span style={{ width: `${goalProgress}%` }} />
+                          </div>
+                        )}
+                        <div className="plan-goal-edit">
+                          <label>
+                            Meta semanal (min, 0 = sem meta)
+                            <input
+                              type="number"
+                              min={0}
+                              max={10080}
+                              step={5}
+                              value={
+                                goalDrafts[plan.id] ??
+                                String(plan.weeklyGoalMinutes)
+                              }
+                              onChange={(event) =>
+                                setGoalDrafts((current) => ({
+                                  ...current,
+                                  [plan.id]: event.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => savePlanGoal(plan)}
+                          >
+                            Salvar meta
+                          </button>
+                        </div>
+                      </div>
+
                       {plan.items.length === 0 ? (
                         <p className="empty-state">
                           Adicione o primeiro módulo abaixo.
@@ -2435,10 +3041,102 @@ export default function HomePage() {
                                     : ""
                               }
                             >
-                              <span className="study-item-title">
-                                {item.title}
-                              </span>
-                              <label className="sr-only" htmlFor={`status-${item.id}`}>
+                              <div className="study-item-main">
+                                <span className="study-item-title">
+                                  {item.title}
+                                </span>
+                                <div className="study-item-meta">
+                                  {item.materialUrl ? (
+                                    <a
+                                      href={item.materialUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      Abrir material ↗
+                                    </a>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    onClick={() =>
+                                      editItemMaterial(plan.id, item)
+                                    }
+                                  >
+                                    {item.materialUrl
+                                      ? "Trocar material"
+                                      : "Adicionar material"}
+                                  </button>
+                                  {item.reviewDate && (
+                                    <span
+                                      className={`chip chip-review${
+                                        item.reviewDate <= today
+                                          ? " due"
+                                          : ""
+                                      }`}
+                                    >
+                                      Revisão: {formatDueDate(item.reviewDate)}
+                                      {item.reviewDate < today
+                                        ? " (vencida)"
+                                        : item.reviewDate === today
+                                          ? " (hoje)"
+                                          : ""}
+                                    </span>
+                                  )}
+                                </div>
+                                {item.status === "concluido" && (
+                                  <div className="review-schedule">
+                                    <span>Revisar em:</span>
+                                    {[1, 7, 30].map((days) => (
+                                      <button
+                                        key={days}
+                                        type="button"
+                                        className="secondary-button"
+                                        onClick={() =>
+                                          scheduleReview(plan.id, item, days)
+                                        }
+                                      >
+                                        +{days} dia{days > 1 ? "s" : ""}
+                                      </button>
+                                    ))}
+                                    <label className="review-date-field">
+                                      <span className="sr-only">
+                                        Data livre de revisão de {item.title}
+                                      </span>
+                                      <input
+                                        type="date"
+                                        value={item.reviewDate}
+                                        min={today}
+                                        onChange={(event) => {
+                                          const reviewDate = normalizeDateISO(
+                                            event.target.value,
+                                          );
+                                          if (reviewDate) {
+                                            updatePlanItem(plan.id, {
+                                              ...item,
+                                              reviewDate,
+                                            });
+                                          }
+                                        }}
+                                      />
+                                    </label>
+                                    {item.reviewDate && (
+                                      <button
+                                        type="button"
+                                        className="text-button"
+                                        onClick={() =>
+                                          scheduleReview(plan.id, item, null)
+                                        }
+                                      >
+                                        Limpar revisão
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              <label
+                                className="sr-only"
+                                htmlFor={`status-${item.id}`}
+                              >
                                 Status de {item.title}
                               </label>
                               <select
@@ -2448,7 +3146,7 @@ export default function HomePage() {
                                 onChange={(event) =>
                                   changePlanItemStatus(
                                     plan.id,
-                                    item.id,
+                                    item,
                                     event.target.value as StudyItemStatus,
                                   )
                                 }
@@ -2495,6 +3193,25 @@ export default function HomePage() {
                             }))
                           }
                           placeholder="Novo módulo ou item"
+                        />
+                        <label
+                          className="sr-only"
+                          htmlFor={`item-link-${plan.id}`}
+                        >
+                          Link do material de {plan.title} (opcional)
+                        </label>
+                        <input
+                          id={`item-link-${plan.id}`}
+                          type="url"
+                          inputMode="url"
+                          value={itemLinkDrafts[plan.id] ?? ""}
+                          onChange={(event) =>
+                            setItemLinkDrafts((current) => ({
+                              ...current,
+                              [plan.id]: event.target.value,
+                            }))
+                          }
+                          placeholder="Link do material (opcional)"
                         />
                         <button type="submit" className="secondary-button">
                           Adicionar

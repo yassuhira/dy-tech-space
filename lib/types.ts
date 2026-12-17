@@ -60,6 +60,10 @@ export interface StudyItem {
   id: string;
   title: string;
   status: StudyItemStatus;
+  /** Link do material (http/https); "" quando não há material. */
+  materialUrl: string;
+  /** Data da próxima revisão (AAAA-MM-DD); "" quando não agendada. */
+  reviewDate: string;
 }
 
 export interface StudyPlan {
@@ -68,7 +72,22 @@ export interface StudyPlan {
   title: string;
   description: string;
   area: string;
+  /** Meta semanal em minutos; 0 = sem meta. */
+  weeklyGoalMinutes: number;
   items: StudyItem[];
+  createdAt: string;
+}
+
+/** Sessão de estudo registrada (Sprint 3). */
+export interface StudySession {
+  id: string;
+  planId: string;
+  /** Item estudado dentro da trilha; "" quando a sessão é da trilha toda. */
+  itemId: string;
+  /** Dia da sessão (AAAA-MM-DD). */
+  date: string;
+  minutes: number;
+  note: string;
   createdAt: string;
 }
 
@@ -87,6 +106,7 @@ export interface AppState {
   projects: Project[];
   tasks: Task[];
   plans: StudyPlan[];
+  sessions: StudySession[];
   snippets: Snippet[];
   selectedSpaceId: string;
 }

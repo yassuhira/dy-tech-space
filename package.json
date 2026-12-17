@@ -18,7 +18,7 @@
     "dev": "next dev",
     "start": "next start"
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "overrides": {
     "postcss": "^8.5.23"
   },
