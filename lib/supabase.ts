@@ -15,10 +15,31 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * repositório e rodar localmente sem .env.local), o app funciona em modo
  * local, salvando no navegador, como nas sprints anteriores.
  */
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabasePublishableKey =
+function normalizeEnvValue(value: string | undefined): string | undefined {
+  const cleaned = value?.trim().replace(/^["']|["']$/g, "").trim();
+  return cleaned ? cleaned : undefined;
+}
+
+function normalizeSupabaseUrl(value: string | undefined): string | undefined {
+  const cleaned = normalizeEnvValue(value);
+  if (!cleaned) return undefined;
+  const withProtocol = /^https?:\/\//i.test(cleaned)
+    ? cleaned
+    : `https://${cleaned}`;
+  try {
+    const url = new URL(withProtocol);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+const supabaseUrl = normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabasePublishableKey = normalizeEnvValue(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+);
 
 export const isCloudConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
