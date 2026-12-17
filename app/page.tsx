@@ -7,6 +7,7 @@ import { emptyState } from "@/lib/empty-state";
 import { isCloudConfigured, supabase } from "@/lib/supabase";
 import {
   TASK_ITEM_TYPES,
+  carryOverOpenTasks,
   currentSprintWeek,
   isTaskItemType,
   nextSprintWeek,
@@ -356,7 +357,14 @@ export default function HomePage() {
         const saved = window.localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const migrated = normalizeState(JSON.parse(saved));
-          if (migrated) setState(migrated);
+          if (migrated) {
+            // Itens abertos de semanas passadas entram na sprint atual;
+            // o efeito de salvamento local grava o ajuste em seguida.
+            setState({
+              ...migrated,
+              tasks: carryOverOpenTasks(migrated.tasks).tasks,
+            });
+          }
         }
       } catch {
         // Se o armazenamento estiver indisponível ou corrompido, começa vazio.
@@ -372,7 +380,15 @@ export default function HomePage() {
       try {
         const cloudState = await cloud.fetchCloudState();
         if (!active) return;
-        setState(cloudState);
+        // Itens abertos de semanas passadas entram sozinhos na sprint
+        // atual e a mudança é gravada de volta na nuvem.
+        const carryOver = carryOverOpenTasks(cloudState.tasks);
+        setState({ ...cloudState, tasks: carryOver.tasks });
+        if (carryOver.moved.length > 0) {
+          void Promise.allSettled(
+            carryOver.moved.map((task) => cloud.updateTask(task)),
+          );
+        }
         setCloudError("");
         const alreadyImported = window.localStorage.getItem(
           `${IMPORTED_KEY_PREFIX}${userId}`,

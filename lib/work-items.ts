@@ -1,4 +1,4 @@
-import type { TaskItemType } from "./types";
+import type { Task, TaskItemType } from "./types";
 
 /**
  * Regras dos itens de trabalho do backlog/board (Sprint 2).
@@ -55,6 +55,34 @@ export function nextSprintWeek(): string {
   const monday = mondayOf(new Date());
   monday.setDate(monday.getDate() + 7);
   return toISODate(monday);
+}
+
+/**
+ * Passagem automática de sprint: item não concluído cuja semana já passou
+ * entra sozinho na sprint da semana atual ao abrir o app. Itens concluídos
+ * ficam na semana em que foram entregues, como histórico, e itens sem
+ * sprint ou de semanas futuras não são tocados. Devolve a lista ajustada e
+ * os itens que mudaram, para quem chama persistir a mudança.
+ */
+export function carryOverOpenTasks(tasks: Task[]): {
+  tasks: Task[];
+  moved: Task[];
+} {
+  const thisWeek = currentSprintWeek();
+  const moved: Task[] = [];
+  const adjusted = tasks.map((task) => {
+    if (
+      task.status !== "done" &&
+      task.sprintWeek !== null &&
+      task.sprintWeek < thisWeek
+    ) {
+      const updated = { ...task, sprintWeek: thisWeek };
+      moved.push(updated);
+      return updated;
+    }
+    return task;
+  });
+  return { tasks: adjusted, moved };
 }
 
 /**
