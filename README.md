@@ -15,14 +15,14 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer áre
 - **Board por espaço:** colunas **A fazer**, **Fazendo** e **Concluído**; adicione tarefas com título, prioridade, prazo opcional e vínculo opcional a um projeto do espaço; mova tarefas entre colunas com botões (funciona bem no celular) e exclua tarefas. Excluir um projeto não apaga as tarefas: elas ficam sem projeto.
 - **Estudos por área:** trilhas vinculadas ao espaço selecionado, com área/categoria e itens em três estados — **A fazer**, **Estudando** e **Concluído** — com barra de progresso por trilha.
 - **Snippets:** biblioteca por espaço com título, linguagem, código e anotação; busca por título, linguagem ou código e botão para copiar.
-- **PWA:** manifesto, ícones e service worker básico para instalação e cache do app shell. Publicado com HTTPS (Vercel), pode ser instalado no Android e no PC.
+- **PWA:** manifesto, ícones e service worker básico para instalação e cache do app shell. Publicado com HTTPS (Netlify), pode ser instalado no Android e no PC.
 - **Interface responsiva:** pensada para PC e celular, em português e com visual escuro.
 
 > **Sem IA por enquanto:** por decisão de produto, esta versão não tem mentor, chat nem recursos de IA. Um módulo de IA pode entrar no futuro como opcional, sem mudar a base de organização do app.
 
 > **Modo local:** sem as variáveis do Supabase configuradas, o app continua funcionando como antes, salvando os dados **localmente no navegador** (`localStorage`), com um aviso discreto na barra lateral. É assim que ele roda ao clonar o repositório sem nenhuma conta. Nesse modo, limpar os dados do navegador apaga as informações salvas, e a opção **Apagar dados locais e recomeçar** volta à tela vazia. Com o Supabase configurado, o login é obrigatório e os dados vivem na conta.
 
-## Como publicar (Supabase + Vercel, planos gratuitos)
+## Como publicar (Supabase + Netlify, planos gratuitos)
 
 ### 1. Criar o projeto no Supabase
 
@@ -52,15 +52,15 @@ Assim, ao criar a conta no app, a pessoa já entra direto. Se preferir manter a 
 2. Copie o **Project URL** (botão **Connect** no topo do projeto) e a **Publishable key** em **Settings > API Keys** (é a chave pública, chamada de `anon` nas versões antigas do painel).
 3. Nunca use a **Secret key** no app: ela ignora a segurança do banco. A chave publicável pode ser pública porque quem protege os dados é o Row Level Security.
 
-### 5. Publicar na Vercel
+### 5. Publicar na Netlify
 
-1. Crie uma conta gratuita em [vercel.com](https://vercel.com/) (dá para entrar com o GitHub).
-2. Clique em **Add New > Project** e importe o repositório `dy-tech-space`.
-3. O framework **Next.js** é detectado automaticamente; não mude os comandos de build.
-4. Em **Environment Variables**, cadastre as duas variáveis com os valores copiados do Supabase:
+1. Crie uma conta gratuita em [netlify.com](https://www.netlify.com/) (dá para entrar com o GitHub).
+2. Clique em **Add new site > Import an existing project**, escolha o GitHub e importe o repositório `dy-tech-space`.
+3. O framework **Next.js** e o comando de build são detectados automaticamente; não mude as configurações de build.
+4. Antes de publicar, cadastre as duas variáveis de ambiente com os valores copiados do Supabase (na tela de importação, em **Add environment variables**, ou depois em **Site configuration > Environment variables**):
    - `NEXT_PUBLIC_SUPABASE_URL` = Project URL
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = Publishable key
-5. Clique em **Deploy** e aguarde. No fim, a Vercel mostra o endereço público do app (algo como `https://dy-tech-space.vercel.app`).
+5. Clique em **Deploy site** e aguarde. No fim, a Netlify mostra o endereço público do app (algo como `https://dy-tech-space.netlify.app`). Se quiser, troque o nome do site em **Site configuration > General > Site details > Change site name**.
 
 A partir daí, cada `git push` na branch principal publica uma nova versão automaticamente.
 
@@ -112,7 +112,7 @@ npm run start
 
 ## Como testar no celular na mesma rede
 
-Com o app publicado na Vercel, o celular acessa direto pelo endereço HTTPS. O passo a passo abaixo serve para testar a versão local ainda não publicada:
+Com o app publicado na Netlify, o celular acessa direto pelo endereço HTTPS. O passo a passo abaixo serve para testar a versão local ainda não publicada:
 
 1. Conecte o celular e o computador na **mesma rede Wi-Fi**.
 2. No **CMD**, na pasta do projeto, inicie o servidor acessível pela rede local:
@@ -137,7 +137,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 
 - ✅ **Sprint 0 — Fundação:** Next.js/TypeScript, identidade DY, espaços personalizáveis, dashboard, board, planos de estudo, dados locais e base PWA.
 - ✅ **Sprint 0.1 — Paridade e início vazio:** abas Visão geral, Projetos, Board, Estudos e Snippets, projetos e laboratórios, trilhas por área, snippets com busca e cópia, e sistema começando totalmente vazio, sem espaços predefinidos.
-- ✅ **Sprint 1 — Conta, nuvem e instalação:** login por e-mail e senha, banco Postgres no Supabase com Row Level Security, importação dos dados locais, publicação em HTTPS na Vercel e instalação PWA com sincronização entre PC e celular.
+- ✅ **Sprint 1 — Conta, nuvem e instalação:** login por e-mail e senha, banco Postgres no Supabase com Row Level Security, importação dos dados locais, publicação em HTTPS na Netlify e instalação PWA com sincronização entre PC e celular.
 - **Sprint 2 — Núcleo estilo Azure DevOps:** backlog em lista, sprints pessoais semanais, tipos de item (tarefa, meta, ideia, estudo, bug), tags, prioridades, prazos, busca, filtros e modelos prontos de espaço.
 - **Sprint 3 — Planos de estudo avançados:** trilhas com materiais por link, meta semanal, registro de sessões, revisões programadas e gráficos de progresso.
 - **Sprint 4 — Wiki, notas e snippets:** páginas de notas por espaço em Markdown, biblioteca de snippets e comandos, links e anexos organizados e busca global.
@@ -148,7 +148,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 
 - Next.js (App Router) com React e TypeScript
 - Supabase (autenticação por e-mail e senha + Postgres com Row Level Security)
-- Hospedagem na Vercel (HTTPS e deploy automático pelo GitHub)
+- Hospedagem na Netlify (HTTPS e deploy automático pelo GitHub)
 - CSS próprio, sem framework visual pesado
 - PWA com manifesto e service worker
 - Modo local com `localStorage` quando a nuvem não está configurada
