@@ -40,3 +40,20 @@ desktop/node_modules/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 desktop/src-tauri/icons/
+
+# App Android (TWA/Bubblewrap) — projeto gerado no build e material de assinatura
+android/app/
+android/build/
+android/.gradle/
+android/gradle/
+android/gradlew
+android/gradlew.bat
+android/build.gradle
+android/settings.gradle
+android/gradle.properties
+android/manifest-checksum.txt
+android/*.apk
+android/*.aab
+android/*.idsig
+*.keystore
+*.jks

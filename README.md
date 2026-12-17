@@ -15,6 +15,7 @@ O DY Tech Space nasceu como projeto de portfólio e uso diário, construído em 
 - **Backup em JSON** com exportação completa e importação validada, mesclando sem apagar nada ou substituindo com confirmação explícita.
 - **PWA responsivo** em português, visual escuro, instalável no Android e no PC, com testes automatizados da lógica principal.
 - **App Windows baixável** (Tauri v2): janela própria com ícone DY que abre o app publicado, instalador nas Releases do GitHub, mesma conta e mesmos dados.
+- **App Android baixável** (TWA/Bubblewrap): APK com ícone DY que abre o app publicado em tela cheia, nas Releases do GitHub para instalar fora da Play Store, mesma conta e mesmos dados.
 
 ## Funcionalidades atuais
 
@@ -119,6 +120,18 @@ Além do PWA, o DY Tech Space tem um **aplicativo Windows de verdade**, feito co
 
 O instalador é gerado na nuvem pelo GitHub Actions (workflow **"App Windows (instalador)"**, acionado manualmente na aba **Actions** ou por uma tag `desktop-v*`), numa máquina Windows — ninguém precisa instalar Rust ou Node para gerar o instalador, é só baixar o arquivo da Release. Para desinstalar: **Configurações do Windows > Aplicativos > DY Tech Space > Desinstalar** (a conta e os dados, que ficam no Supabase, não são apagados).
 
+## App Android (baixável)
+
+Além do PWA e do app Windows, o DY Tech Space tem um **aplicativo Android de verdade**, feito como Trusted Web Activity (TWA) com [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap) e com a configuração em [`android/`](android/README.md). É um APK leve, com ícone DY próprio, que abre o app publicado em tela cheia pelo motor do Chrome: **mesma conta, mesmos dados** do site e do PC, login na própria tela do app (sem token nem senha guardados pelo aplicativo) e **atualizações do site sem precisar reinstalar**. Precisa de internet, como o site.
+
+**Como baixar e instalar (Redmi/Android):**
+
+1. No celular, na aba **Releases** deste repositório, baixe o arquivo **`DY-Tech-Space-Android-v1.0.0.apk`** da release "DY Tech Space para Android" mais recente.
+2. Abra o arquivo baixado. Como a instalação é fora da Play Store, o Android pede uma confirmação: na janela do aviso, toque em **Configurações** e ative **Permitir desta fonte** para o navegador, volte e toque em **Instalar**. Se o Play Protect avisar, confira que o arquivo veio da Release oficial deste repositório e toque em **Instalar assim mesmo**.
+3. Abra o **DY Tech Space** pelo ícone criado e entre com a mesma conta.
+
+O APK é gerado na nuvem pelo GitHub Actions (workflow **"App Android (APK)"**, acionado manualmente na aba **Actions** ou por uma tag `android-v*`), numa máquina Linux — ninguém precisa instalar Android SDK para gerar o APK, é só baixar o arquivo da Release. A chave de assinatura fica guardada nos Secrets do GitHub (nunca no repositório), para as atualizações instalarem por cima sem desinstalar; o passo a passo completo, incluindo a verificação de domínio (`assetlinks.json`) para o app abrir sem a barra de endereço, está em [`android/README.md`](android/README.md). Para desinstalar: segure o ícone > **Desinstalar** (a conta e os dados, que ficam no Supabase, não são apagados).
+
 ## Testes automatizados
 
 A lógica principal (sprints semanais, passagem automática, recorrência, estudos e revisões, Markdown seguro, busca sem acento, preferências do dashboard, parse de URL do GitHub e exportação/importação de backup) tem testes com o runner nativo do Node, sem dependência nova. No **CMD**, na pasta do projeto:
@@ -202,7 +215,8 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - ✅ **Sprint 3 — Planos de estudo avançados:** trilhas com materiais por link, meta semanal em minutos, registro de sessões com atalhos, revisões programadas (1, 7, 30 dias ou data livre, com seção de vencidas/hoje) e gráficos de progresso em CSS (últimos 7 dias, semana contra a meta e sequência de dias). Bancos da Sprint 2 precisam rodar `supabase/sprint-3.sql` uma vez (veja a seção de publicação).
 - ✅ **Sprint 4 — Wiki, notas e snippets:** páginas de notas por espaço em Markdown com editor Escrever/Visualizar e renderização segura sem HTML cru, tags, link útil e notas fixadas; snippets com edição completa, tags e filtros por linguagem/tag; busca global em todos os espaços, sem acento/caixa, com navegação para o espaço e a aba do resultado. Anexos de arquivo ficaram fora (exigiriam storage). Bancos da Sprint 3 precisam rodar `supabase/sprint-4.sql` uma vez (veja a seção de publicação).
 - ✅ **Sprint 5 — Dashboard personalizável e automações:** Visão geral por widgets configuráveis (mostrar/ocultar e reordenar seções e cartões de métrica, preferência salva na conta ou no navegador), tarefas recorrentes (diária, semanal, mensal) com criação automática da próxima ocorrência ao concluir, painel de lembretes com notificação ao abrir o app (no máximo um resumo por dia, sem push com o app fechado), gráficos de itens concluídos por dia e por status e integração de leitura com o GitHub (dados públicos do repositório, sem token; privado mostra só o link). Bancos da Sprint 4 precisam rodar `supabase/sprint-5.sql` uma vez (veja a seção de publicação).
-- ✅ **App Windows:** aplicativo baixável com Tauri v2 (janela e ícone próprios, instalador `.exe`/`.msi` nas Releases gerado pelo GitHub Actions), abrindo o app publicado com a mesma conta e os mesmos dados. O app Android baixável é a próxima fase.
+- ✅ **App Windows:** aplicativo baixável com Tauri v2 (janela e ícone próprios, instalador `.exe`/`.msi` nas Releases gerado pelo GitHub Actions), abrindo o app publicado com a mesma conta e os mesmos dados.
+- ✅ **App Android:** aplicativo baixável como Trusted Web Activity (TWA) com Bubblewrap (APK nas Releases gerado pelo GitHub Actions, instalação manual fora da Play Store, chave de assinatura nos Secrets e verificação de domínio via `assetlinks.json`), abrindo o app publicado em tela cheia com a mesma conta e os mesmos dados.
 - ✅ **Sprint 6 — Polimento e v1.0:** testes automatizados com o runner nativo do Node (`npm test`), exportação e importação de backup em JSON com validação e modos mesclar/substituir, revisão de acessibilidade (foco visível, navegação das abas por setas, alvos de toque de 44px, contraste de textos secundários, `prefers-reduced-motion` e link para pular ao conteúdo), ajustes de desempenho e README de portfólio. Sem script SQL novo: o banco não mudou nesta sprint.
 
 ### Ideias futuras (opcionais)
@@ -230,6 +244,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - CSS próprio, sem framework visual pesado
 - PWA com manifesto e service worker
 - Tauri v2 no app Windows (`desktop/`), com instalador gerado pelo GitHub Actions
+- Trusted Web Activity (TWA) com Bubblewrap no app Android (`android/`), com APK gerado pelo GitHub Actions
 - Modo local com `localStorage` quando a nuvem não está configurada
 - Testes com o runner nativo do Node (`node:test`), sem framework de teste externo
 

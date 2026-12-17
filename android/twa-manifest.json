@@ -1,0 +1,47 @@
+{
+  "additionalTrustedOrigins": [],
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "appVersion": "1.0.0",
+  "appVersionCode": 1,
+  "backgroundColor": "#0b0f17",
+  "display": "standalone",
+  "enableNotifications": true,
+  "enableSiteSettingsShortcut": true,
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": false
+    },
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "fingerprints": [],
+  "generatorApp": "bubblewrap-cli",
+  "host": "dy-tech-space.netlify.app",
+  "iconUrl": "https://dy-tech-space.netlify.app/icons/icon-512.png",
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "launcherName": "DY Space",
+  "maskableIconUrl": "https://dy-tech-space.netlify.app/icons/icon-512.png",
+  "minSdkVersion": 23,
+  "name": "DY Tech Space",
+  "navigationColor": "#0b0f17",
+  "navigationColorDark": "#0b0f17",
+  "navigationDividerColor": "#00000000",
+  "navigationDividerColorDark": "#00000000",
+  "orientation": "default",
+  "packageId": "com.dytechspace.app",
+  "shortcuts": [],
+  "signingKey": {
+    "alias": "dy-tech-space",
+    "path": "./android.keystore"
+  },
+  "splashScreenFadeOutDuration": 300,
+  "startUrl": "/",
+  "themeColor": "#0b0f17",
+  "themeColorDark": "#0b0f17",
+  "webManifestUrl": "https://dy-tech-space.netlify.app/manifest.webmanifest"
+}
