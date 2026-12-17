@@ -607,8 +607,12 @@ export async function fetchCloudState(
       ? []
       : ((notes.data ?? []) as NoteRow[]).map(noteFromRow),
     selectedSpaceId,
+    // Conta nova, ainda sem nenhum espaço e sem preferência salva,
+    // começa com a Visão geral zerada. Quem já tinha espaços antes da
+    // personalização mantém o layout completo.
     dashboardPrefs: normalizeDashboardPrefs(
       preferences.error ? null : preferences.data?.dashboard,
+      { startEmpty: appSpaces.length === 0 },
     ),
   };
 }

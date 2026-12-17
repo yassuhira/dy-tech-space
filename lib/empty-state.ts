@@ -1,4 +1,4 @@
-import { DEFAULT_DASHBOARD_PREFS } from "./dashboard";
+import { EMPTY_DASHBOARD_PREFS } from "./dashboard";
 import type { AppState } from "./types";
 
 /**
@@ -15,8 +15,9 @@ export const emptyState: AppState = {
   snippets: [],
   notes: [],
   selectedSpaceId: "",
+  // Visão geral zerada: nenhum widget ligado até a pessoa personalizar.
   dashboardPrefs: {
-    order: [...DEFAULT_DASHBOARD_PREFS.order],
-    hidden: [],
+    order: [...EMPTY_DASHBOARD_PREFS.order],
+    hidden: [...EMPTY_DASHBOARD_PREFS.hidden],
   },
 };

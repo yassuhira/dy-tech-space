@@ -44,7 +44,7 @@ import { matchesSearch, normalizeSearchText } from "@/lib/search";
 import {
   DASHBOARD_METRICS,
   DASHBOARD_WIDGETS,
-  DEFAULT_DASHBOARD_PREFS,
+  EMPTY_DASHBOARD_PREFS,
   normalizeDashboardPrefs,
 } from "@/lib/dashboard";
 import {
@@ -397,7 +397,9 @@ function normalizeState(raw: unknown): AppState | null {
     snippets,
     notes,
     selectedSpaceId,
-    dashboardPrefs: normalizeDashboardPrefs(raw.dashboardPrefs),
+    dashboardPrefs: normalizeDashboardPrefs(raw.dashboardPrefs, {
+      startEmpty: spaces.length === 0,
+    }),
   };
 }
 
@@ -2910,12 +2912,12 @@ export default function HomePage() {
                 className="secondary-button"
                 onClick={() =>
                   updateDashboardPrefs({
-                    order: [...DEFAULT_DASHBOARD_PREFS.order],
-                    hidden: [],
+                    order: [...EMPTY_DASHBOARD_PREFS.order],
+                    hidden: [...EMPTY_DASHBOARD_PREFS.hidden],
                   })
                 }
               >
-                Restaurar padrão
+                Zerar personalização
               </button>
             </div>
             <ul className="customizer-list">
@@ -2976,6 +2978,14 @@ export default function HomePage() {
             </ul>
           </article>
         )}
+
+        {!customizingDashboard &&
+          prefs.order.every((id) => prefs.hidden.includes(id)) && (
+            <p className="empty-state large">
+              Sua Visão geral está zerada. Toque em Personalizar e ligue só
+              as seções que você quiser ver aqui.
+            </p>
+          )}
 
         <div className="dashboard-widgets">
           {prefs.order

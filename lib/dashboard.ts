@@ -45,6 +45,19 @@ export const DEFAULT_DASHBOARD_PREFS: DashboardPrefs = {
   hidden: [],
 };
 
+/**
+ * Começo zerado de quem é novo no app: nenhuma seção nem cartão de
+ * métrica ligado. A pessoa liga só o que quiser, personalizando do
+ * zero — o mesmo princípio do sistema sem espaços predefinidos.
+ */
+export const EMPTY_DASHBOARD_PREFS: DashboardPrefs = {
+  order: DASHBOARD_WIDGETS.map((widget) => widget.id),
+  hidden: [
+    ...DASHBOARD_WIDGETS.map((widget) => widget.id),
+    ...DASHBOARD_METRICS.map((metric) => metric.id),
+  ],
+};
+
 const WIDGET_IDS = new Set<string>(DASHBOARD_WIDGETS.map((w) => w.id));
 const HIDEABLE_IDS = new Set<string>([
   ...DASHBOARD_WIDGETS.map((w) => w.id),
@@ -56,11 +69,21 @@ const HIDEABLE_IDS = new Set<string>([
  * versão antiga: ids desconhecidos saem, widgets novos que ainda não
  * estão na ordem salva entram no fim (visíveis) e duplicadas somem.
  */
-export function normalizeDashboardPrefs(value: unknown): DashboardPrefs {
+export function normalizeDashboardPrefs(
+  value: unknown,
+  options?: { startEmpty?: boolean },
+): DashboardPrefs {
   if (typeof value !== "object" || value === null) {
+    // Sem preferência salva: quem está começando agora (conta ou
+    // instalação nova, ainda sem nenhum espaço) começa zerado, sem
+    // nenhum interruptor ligado. Quem já usava o app antes da
+    // personalização mantém o layout completo de antes.
+    const base = options?.startEmpty
+      ? EMPTY_DASHBOARD_PREFS
+      : DEFAULT_DASHBOARD_PREFS;
     return {
-      order: [...DEFAULT_DASHBOARD_PREFS.order],
-      hidden: [],
+      order: [...base.order],
+      hidden: [...base.hidden],
     };
   }
   const raw = value as { order?: unknown; hidden?: unknown };
@@ -76,10 +99,15 @@ export function normalizeDashboardPrefs(value: unknown): DashboardPrefs {
       }
     }
   }
-  for (const widget of DASHBOARD_WIDGETS) {
-    if (!order.includes(widget.id)) order.push(widget.id);
-  }
   const hidden: string[] = [];
+  for (const widget of DASHBOARD_WIDGETS) {
+    if (!order.includes(widget.id)) {
+      // Seção nova de uma versão futura entra desligada: quem liga é a
+      // pessoa, na personalização.
+      order.push(widget.id);
+      hidden.push(widget.id);
+    }
+  }
   if (Array.isArray(raw.hidden)) {
     for (const item of raw.hidden) {
       if (
