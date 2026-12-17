@@ -1,0 +1,66 @@
+name: App Windows (instalador)
+
+# Gera o instalador do app Windows na nuvem e publica nas Releases.
+# Formas de disparar:
+#   1. Manual: aba Actions > "App Windows (instalador)" > Run workflow.
+#   2. Tag: enviar uma tag no formato desktop-v1.0.0.
+# Ninguém precisa instalar Rust ou Node no próprio PC para isso.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows e publicar Release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Instalar a CLI do Tauri
+        working-directory: desktop
+        run: npm install
+
+      # Os ícones são gerados na nuvem a partir do ícone do PWA, então
+      # nenhum arquivo binário de ícone precisa ficar no repositório.
+      - name: Gerar ícones do app
+        working-directory: desktop
+        run: npm run tauri -- icon ../public/icons/icon-512.png
+
+      - name: Build do instalador e publicação na Release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tauriScript: npm run tauri
+          tagName: desktop-v__VERSION__
+          releaseName: "DY Tech Space para Windows v__VERSION__"
+          releaseBody: |
+            Instalador do aplicativo Windows do DY Tech Space.
+
+            Baixe o arquivo **.exe** (recomendado) ou o **.msi**, execute e siga o instalador. O app abre o DY Tech Space publicado, com a mesma conta e os mesmos dados do site e do celular, e precisa de internet para funcionar.
+
+            Como o instalador ainda não tem assinatura digital paga, o Windows SmartScreen pode mostrar um aviso na primeira execução. Confira que o arquivo veio desta Release oficial do repositório e, para prosseguir, clique em **Mais informações** e depois em **Executar assim mesmo**.
+          releaseDraft: false
+          prerelease: false
