@@ -1,7 +1,10 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import AuthPanel from "@/components/AuthPanel";
+import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
+import { isCloudConfigured, supabase } from "@/lib/supabase";
 import type {
   AppState,
   Project,
@@ -58,8 +61,16 @@ function uid() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  // Reserva para navegadores antigos: monta um uuid v4 manualmente, pois
+  // o banco na nuvem só aceita ids nesse formato.
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === "x" ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
 }
+
+const IMPORTED_KEY_PREFIX = "dy-tech-space-imported-";
 
 function formatDueDate(value: string) {
   if (!value) return "";
@@ -236,6 +247,17 @@ export default function HomePage() {
   const [view, setView] = useState<View>("dashboard");
   const [showSpaceForm, setShowSpaceForm] = useState(false);
 
+  // Modo nuvem (Supabase configurado) x modo local (sem configuração).
+  const cloudMode = isCloudConfigured;
+  const [user, setUser] = useState<{ id: string; email: string } | null>(
+    null,
+  );
+  const [cloudError, setCloudError] = useState("");
+  const [importCandidate, setImportCandidate] = useState<AppState | null>(
+    null,
+  );
+  const [importing, setImporting] = useState(false);
+
   const [spaceName, setSpaceName] = useState("");
   const [spaceDescription, setSpaceDescription] = useState("");
   const [spaceColor, setSpaceColor] = useState(COLOR_PRESETS[0]);
@@ -267,29 +289,163 @@ export default function HomePage() {
   const [snippetSearch, setSnippetSearch] = useState("");
   const [copiedSnippetId, setCopiedSnippetId] = useState("");
 
-  // Carrega o estado salvo apenas no cliente, evitando divergência de hidratação.
+  // Carrega o estado apenas no cliente, evitando divergência de hidratação.
+  // Sem Supabase configurado, lê do navegador (modo local). Com Supabase,
+  // acompanha a sessão: sem login mostra a tela de entrada; com login,
+  // carrega os dados da conta e oferece importar os dados locais antigos
+  // se a conta ainda estiver vazia.
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const migrated = normalizeState(JSON.parse(saved));
-        if (migrated) setState(migrated);
+    if (!cloudMode || !supabase) {
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const migrated = normalizeState(JSON.parse(saved));
+          if (migrated) setState(migrated);
+        }
+      } catch {
+        // Se o armazenamento estiver indisponível ou corrompido, começa vazio.
+      } finally {
+        setLoaded(true);
       }
-    } catch {
-      // Se o armazenamento estiver indisponível ou corrompido, começa vazio.
-    } finally {
-      setLoaded(true);
+      return;
     }
+
+    let active = true;
+
+    async function loadForUser(userId: string) {
+      try {
+        const cloudState = await cloud.fetchCloudState();
+        if (!active) return;
+        setState(cloudState);
+        setCloudError("");
+        const alreadyImported = window.localStorage.getItem(
+          `${IMPORTED_KEY_PREFIX}${userId}`,
+        );
+        if (!alreadyImported && cloudState.spaces.length === 0) {
+          const saved = window.localStorage.getItem(STORAGE_KEY);
+          const local = saved ? normalizeState(JSON.parse(saved)) : null;
+          if (local && local.spaces.length > 0) {
+            setImportCandidate(local);
+          }
+        }
+      } catch (err) {
+        if (active) {
+          setCloudError(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível carregar seus dados da nuvem.",
+          );
+        }
+      } finally {
+        if (active) setLoaded(true);
+      }
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      const sessionUser = data.session?.user;
+      if (sessionUser) {
+        setUser({ id: sessionUser.id, email: sessionUser.email ?? "" });
+        void loadForUser(sessionUser.id);
+      } else if (active) {
+        setLoaded(true);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const sessionUser = session?.user;
+      if (sessionUser) {
+        setUser({ id: sessionUser.id, email: sessionUser.email ?? "" });
+        if (event === "SIGNED_IN") {
+          setLoaded(false);
+          void loadForUser(sessionUser.id);
+        }
+      } else {
+        setUser(null);
+        setState(emptyState);
+        setImportCandidate(null);
+        setView("dashboard");
+        setLoaded(true);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+    // cloudMode é fixo durante a vida da página (vem das variáveis de ambiente).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // No modo local, cada mudança é salva no navegador. No modo nuvem, quem
+  // salva é a sincronização de cada ação (syncCloud), direto no banco.
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || cloudMode) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // O app segue utilizável mesmo sem permissão de armazenamento local.
     }
-  }, [loaded, state]);
+  }, [loaded, state, cloudMode]);
+
+  /**
+   * Envia uma alteração para a nuvem depois de ela já aparecer na tela
+   * (otimista). Se a gravação falhar, mostra o erro e recarrega os dados
+   * do banco para a tela voltar a refletir o que está salvo de verdade.
+   */
+  function syncCloud(action: (userId: string) => Promise<void>) {
+    if (!cloudMode || !user) return;
+    const userId = user.id;
+    action(userId).catch(async (err) => {
+      setCloudError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível salvar na nuvem. Verifique sua conexão.",
+      );
+      try {
+        setState(await cloud.fetchCloudState(state.selectedSpaceId));
+      } catch {
+        // Sem conexão para recarregar: mantém a tela e o aviso de erro.
+      }
+    });
+  }
+
+  async function signOut() {
+    await supabase?.auth.signOut();
+  }
+
+  async function importLocalData() {
+    if (!user || !importCandidate || importing) return;
+    setImporting(true);
+    setCloudError("");
+    try {
+      await cloud.importLocalState(user.id, importCandidate);
+      window.localStorage.setItem(`${IMPORTED_KEY_PREFIX}${user.id}`, "1");
+      setImportCandidate(null);
+      setState(await cloud.fetchCloudState());
+    } catch (err) {
+      setCloudError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível importar os dados deste navegador.",
+      );
+      try {
+        setState(await cloud.fetchCloudState(state.selectedSpaceId));
+      } catch {
+        // Mantém a tela atual; o botão de importar continua disponível.
+      }
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function dismissImport() {
+    if (user) {
+      window.localStorage.setItem(`${IMPORTED_KEY_PREFIX}${user.id}`, "1");
+    }
+    setImportCandidate(null);
+  }
 
   const selectedSpace =
     state.spaces.find((space) => space.id === state.selectedSpaceId) ??
@@ -396,6 +552,7 @@ export default function HomePage() {
       spaces: [...current.spaces, space],
       selectedSpaceId: space.id,
     }));
+    syncCloud((userId) => cloud.insertSpace(userId, space));
     setSpaceName("");
     setSpaceDescription("");
     setSpaceSymbol("");
@@ -408,10 +565,11 @@ export default function HomePage() {
     const space = state.spaces.find((item) => item.id === spaceId);
     if (!space) return;
     const isLastSpace = state.spaces.length === 1;
+    const where = cloudMode ? "da sua conta na nuvem" : "deste navegador";
     const confirmed = window.confirm(
       isLastSpace
-        ? `Excluir o espaço "${space.name}"? Ele é o único espaço: projetos, tarefas, planos e snippets dele serão apagados deste navegador e o DY Tech Space voltará à tela inicial vazia.`
-        : `Excluir o espaço "${space.name}"? Projetos, tarefas, planos e snippets dele também serão apagados deste navegador.`,
+        ? `Excluir o espaço "${space.name}"? Ele é o único espaço: projetos, tarefas, planos e snippets dele serão apagados ${where} e o DY Tech Space voltará à tela inicial vazia.`
+        : `Excluir o espaço "${space.name}"? Projetos, tarefas, planos e snippets dele também serão apagados ${where}.`,
     );
     if (!confirmed) return;
 
@@ -433,6 +591,7 @@ export default function HomePage() {
             : current.selectedSpaceId,
       };
     });
+    syncCloud(() => cloud.deleteSpace(spaceId));
   }
 
   function resetLocalData() {
@@ -481,6 +640,7 @@ export default function HomePage() {
       ...current,
       projects: [project, ...current.projects],
     }));
+    syncCloud((userId) => cloud.insertProject(userId, project));
     setProjectTitle("");
     setProjectDescription("");
     setProjectArea("");
@@ -498,6 +658,7 @@ export default function HomePage() {
         project.id === projectId ? { ...project, status } : project,
       ),
     }));
+    syncCloud(() => cloud.updateProjectStatus(projectId, status));
   }
 
   function deleteProject(project: Project) {
@@ -513,6 +674,7 @@ export default function HomePage() {
       ),
     }));
     if (taskProjectId === project.id) setTaskProjectId("");
+    syncCloud(() => cloud.deleteProject(project.id));
   }
 
   function createTask(event: FormEvent) {
@@ -536,6 +698,7 @@ export default function HomePage() {
       createdAt: new Date().toISOString(),
     };
     setState((current) => ({ ...current, tasks: [task, ...current.tasks] }));
+    syncCloud((userId) => cloud.insertTask(userId, task));
     setTaskTitle("");
     setTaskPriority("media");
     setTaskDueDate("");
@@ -552,6 +715,7 @@ export default function HomePage() {
         item.id === task.id ? { ...item, status: nextStatus } : item,
       ),
     }));
+    syncCloud(() => cloud.updateTaskStatus(task.id, nextStatus));
   }
 
   function deleteTask(taskId: string) {
@@ -559,6 +723,7 @@ export default function HomePage() {
       ...current,
       tasks: current.tasks.filter((task) => task.id !== taskId),
     }));
+    syncCloud(() => cloud.deleteTask(taskId));
   }
 
   function createPlan(event: FormEvent) {
@@ -576,6 +741,7 @@ export default function HomePage() {
       createdAt: new Date().toISOString(),
     };
     setState((current) => ({ ...current, plans: [plan, ...current.plans] }));
+    syncCloud((userId) => cloud.insertPlan(userId, plan));
     setPlanTitle("");
     setPlanDescription("");
     setPlanArea("");
@@ -586,21 +752,19 @@ export default function HomePage() {
     const title = (itemDrafts[planId] ?? "").trim();
     if (!title) return;
 
+    const item = { id: uid(), title, status: "a_fazer" as StudyItemStatus };
+    const sortOrder =
+      state.plans.find((plan) => plan.id === planId)?.items.length ?? 0;
     setState((current) => ({
       ...current,
       plans: current.plans.map((plan) =>
         plan.id === planId
-          ? {
-              ...plan,
-              items: [
-                ...plan.items,
-                { id: uid(), title, status: "a_fazer" as StudyItemStatus },
-              ],
-            }
+          ? { ...plan, items: [...plan.items, item] }
           : plan,
       ),
     }));
     setItemDrafts((current) => ({ ...current, [planId]: "" }));
+    syncCloud((userId) => cloud.insertStudyItem(userId, planId, item, sortOrder));
   }
 
   function changePlanItemStatus(
@@ -621,6 +785,7 @@ export default function HomePage() {
           : plan,
       ),
     }));
+    syncCloud(() => cloud.updateStudyItemStatus(itemId, status));
   }
 
   function deletePlanItem(planId: string, itemId: string) {
@@ -632,6 +797,7 @@ export default function HomePage() {
           : plan,
       ),
     }));
+    syncCloud(() => cloud.deleteStudyItem(itemId));
   }
 
   function deletePlan(plan: StudyPlan) {
@@ -641,6 +807,7 @@ export default function HomePage() {
       ...current,
       plans: current.plans.filter((item) => item.id !== plan.id),
     }));
+    syncCloud(() => cloud.deletePlan(plan.id));
   }
 
   function createSnippet(event: FormEvent) {
@@ -662,6 +829,7 @@ export default function HomePage() {
       ...current,
       snippets: [snippet, ...current.snippets],
     }));
+    syncCloud((userId) => cloud.insertSnippet(userId, snippet));
     setSnippetTitle("");
     setSnippetLanguage("");
     setSnippetCode("");
@@ -695,6 +863,7 @@ export default function HomePage() {
       ...current,
       snippets: current.snippets.filter((item) => item.id !== snippet.id),
     }));
+    syncCloud(() => cloud.deleteSnippet(snippet.id));
   }
 
   function renderSpaceForm({
@@ -778,6 +947,11 @@ export default function HomePage() {
         <p>DY Tech Space</p>
       </div>
     );
+  }
+
+  // Modo nuvem sem login: só a tela de entrada, nenhum dado aparece.
+  if (cloudMode && !user) {
+    return <AuthPanel />;
   }
 
   return (
@@ -864,21 +1038,84 @@ export default function HomePage() {
             className: "space-form",
           })}
 
-        <p className="local-note">
-          Seus dados ficam salvos localmente neste navegador.
-        </p>
-        {state.spaces.length > 0 && (
-          <button
-            type="button"
-            className="reset-button"
-            onClick={resetLocalData}
-          >
-            Apagar dados locais e recomeçar
-          </button>
+        {cloudMode ? (
+          <div className="user-box">
+            <span className="user-email" title={user?.email}>
+              {user?.email}
+            </span>
+            <small>Dados sincronizados na nuvem</small>
+            <button type="button" className="reset-button" onClick={signOut}>
+              Sair da conta
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="local-note">
+              Nuvem não configurada: seus dados ficam salvos localmente
+              neste navegador.
+            </p>
+            {state.spaces.length > 0 && (
+              <button
+                type="button"
+                className="reset-button"
+                onClick={resetLocalData}
+              >
+                Apagar dados locais e recomeçar
+              </button>
+            )}
+          </>
         )}
       </aside>
 
       <main className="main-content">
+        {cloudError && (
+          <div className="cloud-banner cloud-banner-error" role="alert">
+            <p>{cloudError}</p>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setCloudError("")}
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
+        {importCandidate && (
+          <div className="cloud-banner" role="status">
+            <p>
+              <strong>Dados encontrados neste navegador.</strong> Você tem{" "}
+              {importCandidate.spaces.length} espaço(s),{" "}
+              {importCandidate.projects.length} projeto(s),{" "}
+              {importCandidate.tasks.length} tarefa(s),{" "}
+              {importCandidate.plans.length} plano(s) de estudo e{" "}
+              {importCandidate.snippets.length} snippet(s) salvos localmente
+              de antes do login, e sua conta na nuvem ainda está vazia. Quer
+              importar tudo para a conta? Os dados locais não são apagados.
+            </p>
+            <div className="cloud-banner-actions">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={importLocalData}
+                disabled={importing}
+              >
+                {importing
+                  ? "Importando..."
+                  : "Importar dados deste navegador"}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={dismissImport}
+                disabled={importing}
+              >
+                Não importar
+              </button>
+            </div>
+          </div>
+        )}
+
         {!selectedSpace ? (
           <section className="welcome-panel" aria-label="Boas-vindas">
             <p className="eyebrow">Bem-vindo ao DY Tech Space</p>

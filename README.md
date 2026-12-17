@@ -7,18 +7,71 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer áre
 ## Funcionalidades atuais
 
 - **Início vazio:** na primeira abertura não existe nenhum espaço, projeto, tarefa, plano ou snippet predefinido. Uma tela de boas-vindas convida a criar o primeiro espaço com nome, descrição, cor e símbolo escolhidos pela pessoa; ao criar, ele já abre selecionado e as abas funcionam com estados vazios próprios.
+- **Conta e nuvem (Sprint 1):** cadastro e login por e-mail e senha com [Supabase](https://supabase.com/) (autenticação + banco Postgres). Com login, espaços, projetos, tarefas, planos de estudo, itens e snippets ficam salvos na conta e sincronizam entre PC e celular. Cada usuário só enxerga os próprios dados, garantido pelo Row Level Security do banco.
+- **Importação dos dados locais:** quem já usava o app antes do login, ao entrar pela primeira vez com a conta ainda vazia, recebe a oferta de importar os dados salvos naquele navegador para a conta, sem apagar a cópia local.
 - **Espaços personalizáveis:** crie quantos espaços quiser, selecione um na barra lateral e exclua qualquer espaço (inclusive o último, o que apaga os dados vinculados a ele, com confirmação, e volta à tela inicial vazia).
 - **Visão geral:** contagem de espaços, projetos ativos, tarefas abertas e concluídas, snippets e progresso geral dos estudos, com atalhos para as abas, próximas tarefas e planos em andamento.
 - **Projetos e laboratórios:** dentro de cada espaço, crie projetos com área/categoria, tipo (Projeto ou Laboratório), status (Ideia, Em andamento, Pausado ou Concluído), descrição, próximo passo, stack/tags e link opcional. O card mostra quantas tarefas vinculadas estão abertas e permite trocar o status.
 - **Board por espaço:** colunas **A fazer**, **Fazendo** e **Concluído**; adicione tarefas com título, prioridade, prazo opcional e vínculo opcional a um projeto do espaço; mova tarefas entre colunas com botões (funciona bem no celular) e exclua tarefas. Excluir um projeto não apaga as tarefas: elas ficam sem projeto.
 - **Estudos por área:** trilhas vinculadas ao espaço selecionado, com área/categoria e itens em três estados — **A fazer**, **Estudando** e **Concluído** — com barra de progresso por trilha.
 - **Snippets:** biblioteca por espaço com título, linguagem, código e anotação; busca por título, linguagem ou código e botão para copiar.
-- **PWA:** manifesto, ícones e service worker básico para instalação e cache do app shell.
+- **PWA:** manifesto, ícones e service worker básico para instalação e cache do app shell. Publicado com HTTPS (Vercel), pode ser instalado no Android e no PC.
 - **Interface responsiva:** pensada para PC e celular, em português e com visual escuro.
 
 > **Sem IA por enquanto:** por decisão de produto, esta versão não tem mentor, chat nem recursos de IA. Um módulo de IA pode entrar no futuro como opcional, sem mudar a base de organização do app.
 
-> **Nota importante:** nesta versão, os dados ficam salvos **localmente no navegador** (`localStorage`). Não há login nem sincronização entre aparelhos ainda. Limpar os dados do navegador apaga as informações salvas. Quem já testou versões anteriores não perde nada: espaços, projetos, tarefas, planos e snippets salvos são preservados na migração, inclusive os antigos de exemplo. Para ver a experiência de primeira abertura ou recomeçar do zero, use a opção **Apagar dados locais e recomeçar** no rodapé da barra lateral: ela pede confirmação e apaga todos os espaços, projetos, tarefas, planos e snippets deste navegador, voltando à tela vazia.
+> **Modo local:** sem as variáveis do Supabase configuradas, o app continua funcionando como antes, salvando os dados **localmente no navegador** (`localStorage`), com um aviso discreto na barra lateral. É assim que ele roda ao clonar o repositório sem nenhuma conta. Nesse modo, limpar os dados do navegador apaga as informações salvas, e a opção **Apagar dados locais e recomeçar** volta à tela vazia. Com o Supabase configurado, o login é obrigatório e os dados vivem na conta.
+
+## Como publicar (Supabase + Vercel, planos gratuitos)
+
+### 1. Criar o projeto no Supabase
+
+1. Crie uma conta gratuita em [supabase.com](https://supabase.com/) e clique em **New project**.
+2. Nome sugerido: `dy-tech-space`. Defina uma senha forte para o banco e guarde-a (ela não é usada pelo app, só para administração).
+3. Em **Region**, escolha **South America (São Paulo)** para o banco ficar perto do Brasil.
+4. Aguarde o projeto terminar de ser criado.
+
+### 2. Criar as tabelas
+
+1. No painel do projeto, abra **SQL Editor** e clique em **New query**.
+2. Abra o arquivo [`supabase/schema.sql`](supabase/schema.sql) deste repositório, copie o conteúdo inteiro, cole no editor e clique em **Run**.
+3. Deve aparecer uma mensagem de sucesso. O script cria as tabelas `spaces`, `projects`, `tasks`, `study_plans`, `study_items` e `snippets`, com índices e Row Level Security para cada usuário só acessar os próprios dados. Ele pode ser rodado de novo sem quebrar nada.
+
+### 3. Ajustar o login por e-mail
+
+O plano gratuito do Supabase envia poucos e-mails de confirmação por hora. Para uso pessoal, o caminho mais simples é desligar a confirmação:
+
+1. Abra **Authentication > Providers > Email**.
+2. Desligue a opção **Confirm email** e salve.
+
+Assim, ao criar a conta no app, a pessoa já entra direto. Se preferir manter a confirmação ligada, o app também funciona: ele avisa para confirmar pelo link do e-mail antes do primeiro login.
+
+### 4. Copiar as chaves do projeto
+
+1. Abra **Settings > API**.
+2. Copie o **Project URL** e a chave **anon** (a chave pública, identificada como `anon` / `public`).
+3. Nunca use a chave `service_role` no app: ela ignora a segurança do banco. A chave `anon` pode ser pública porque quem protege os dados é o Row Level Security.
+
+### 5. Publicar na Vercel
+
+1. Crie uma conta gratuita em [vercel.com](https://vercel.com/) (dá para entrar com o GitHub).
+2. Clique em **Add New > Project** e importe o repositório `dy-tech-space`.
+3. O framework **Next.js** é detectado automaticamente; não mude os comandos de build.
+4. Em **Environment Variables**, cadastre as duas variáveis com os valores copiados do Supabase:
+   - `NEXT_PUBLIC_SUPABASE_URL` = Project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = chave anon
+5. Clique em **Deploy** e aguarde. No fim, a Vercel mostra o endereço público do app (algo como `https://dy-tech-space.vercel.app`).
+
+A partir daí, cada `git push` na branch principal publica uma nova versão automaticamente.
+
+### 6. Instalar como aplicativo (PWA)
+
+- **Android:** abra o endereço do app no Chrome, toque no menu de três pontos e escolha **Instalar app** (ou **Adicionar à tela inicial**).
+- **PC:** abra o endereço no Chrome ou Edge e clique no ícone de instalação na barra de endereço.
+
+Depois de instalar, entre com a mesma conta nos dois aparelhos: os dados são os mesmos, sincronizados pelo banco.
+
+> Observação do plano gratuito do Supabase: projetos gratuitos podem ser pausados após cerca de uma semana sem uso. Os dados não são apagados; basta abrir o painel do Supabase e reativar o projeto.
 
 ## Como rodar localmente no Windows
 
@@ -30,11 +83,19 @@ Abra o **CMD** na pasta do projeto e rode:
 npm install
 ```
 
-Depois, ainda no **CMD**, inicie o servidor de desenvolvimento:
+Para rodar em **modo local** (sem login, dados no navegador), basta iniciar:
 
 ```bat
 npm run dev
 ```
+
+Para testar o **modo nuvem** localmente, crie o arquivo `.env.local` a partir do exemplo e preencha com o Project URL e a chave anon do seu projeto Supabase. No **CMD**:
+
+```bat
+copy .env.example .env.local
+```
+
+Edite o `.env.local` com os valores reais (ele já está no `.gitignore`, então não vai para o GitHub) e depois rode `npm run dev`.
 
 Em seguida, abra no navegador:
 
@@ -50,6 +111,8 @@ npm run start
 ```
 
 ## Como testar no celular na mesma rede
+
+Com o app publicado na Vercel, o celular acessa direto pelo endereço HTTPS. O passo a passo abaixo serve para testar a versão local ainda não publicada:
 
 1. Conecte o celular e o computador na **mesma rede Wi-Fi**.
 2. No **CMD**, na pasta do projeto, inicie o servidor acessível pela rede local:
@@ -72,7 +135,9 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 
 ## Roadmap
 
-- **Sprint 1 — Conta, nuvem e instalação:** login de usuário, banco de dados Postgres, migração dos dados locais, publicação em HTTPS e sincronização dos espaços, tarefas e planos entre PC e celular.
+- ✅ **Sprint 0 — Fundação:** Next.js/TypeScript, identidade DY, espaços personalizáveis, dashboard, board, planos de estudo, dados locais e base PWA.
+- ✅ **Sprint 0.1 — Paridade e início vazio:** abas Visão geral, Projetos, Board, Estudos e Snippets, projetos e laboratórios, trilhas por área, snippets com busca e cópia, e sistema começando totalmente vazio, sem espaços predefinidos.
+- ✅ **Sprint 1 — Conta, nuvem e instalação:** login por e-mail e senha, banco Postgres no Supabase com Row Level Security, importação dos dados locais, publicação em HTTPS na Vercel e instalação PWA com sincronização entre PC e celular.
 - **Sprint 2 — Núcleo estilo Azure DevOps:** backlog em lista, sprints pessoais semanais, tipos de item (tarefa, meta, ideia, estudo, bug), tags, prioridades, prazos, busca, filtros e modelos prontos de espaço.
 - **Sprint 3 — Planos de estudo avançados:** trilhas com materiais por link, meta semanal, registro de sessões, revisões programadas e gráficos de progresso.
 - **Sprint 4 — Wiki, notas e snippets:** páginas de notas por espaço em Markdown, biblioteca de snippets e comandos, links e anexos organizados e busca global.
@@ -82,9 +147,11 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 ## Tecnologias
 
 - Next.js (App Router) com React e TypeScript
+- Supabase (autenticação por e-mail e senha + Postgres com Row Level Security)
+- Hospedagem na Vercel (HTTPS e deploy automático pelo GitHub)
 - CSS próprio, sem framework visual pesado
 - PWA com manifesto e service worker
-- Persistência local com `localStorage` nesta sprint
+- Modo local com `localStorage` quando a nuvem não está configurada
 
 ## Licença
 

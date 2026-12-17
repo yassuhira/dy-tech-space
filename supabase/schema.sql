@@ -1,0 +1,441 @@
+-- =====================================================================
+-- DY Tech Space — estrutura do banco de dados (Supabase / Postgres)
+-- =====================================================================
+-- Como usar: no painel do Supabase, abra SQL Editor, cole este arquivo
+-- inteiro e clique em Run. Pode rodar mais de uma vez sem quebrar nada:
+-- as tabelas usam "create table if not exists" e as políticas são
+-- recriadas do zero a cada execução.
+--
+-- Ideia geral: cada tabela guarda um tipo de informação do app
+-- (espaços, projetos, tarefas, planos de estudo, itens e snippets).
+-- Toda linha tem user_id, que diz de quem é aquele dado. O Row Level
+-- Security (RLS), ativado no fim do arquivo, garante no próprio banco
+-- que cada pessoa só enxerga e altera as próprias linhas — mesmo que
+-- alguém tente consultar a API direto com a chave pública do app.
+-- =====================================================================
+
+-- gen_random_uuid() gera os ids únicos (uuid) de cada linha.
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- Função utilitária: mantém updated_at sempre com o horário da última
+-- alteração, sem o app precisar se preocupar com isso.
+-- ---------------------------------------------------------------------
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- spaces: os espaços que a pessoa cria (não existe nenhum predefinido).
+-- ---------------------------------------------------------------------
+create table if not exists public.spaces (
+  id uuid primary key default gen_random_uuid(),
+  -- Dono do registro. auth.uid() é o usuário logado; o padrão preenche
+  -- sozinho. Se a conta for apagada, os dados dela somem junto (cascade).
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  name text not null,
+  description text not null default '',
+  color text not null default '#38bdf8',
+  symbol text not null default 'DY',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- projects: projetos e laboratórios dentro de um espaço.
+-- Se o espaço for excluído, os projetos dele também são (cascade).
+-- ---------------------------------------------------------------------
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  space_id uuid not null
+    references public.spaces (id) on delete cascade,
+  title text not null,
+  description text not null default '',
+  area text not null default 'Geral',
+  -- check limita os valores aceitos aos que o app conhece.
+  type text not null default 'projeto'
+    check (type in ('projeto', 'laboratorio')),
+  status text not null default 'ideia'
+    check (status in ('ideia', 'em_andamento', 'pausado', 'concluido')),
+  next_step text not null default '',
+  stack text not null default '',
+  link text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- tasks: tarefas do board de um espaço.
+-- project_id é opcional: excluir o projeto apenas desvincula a tarefa
+-- (on delete set null), sem apagar a tarefa.
+-- ---------------------------------------------------------------------
+create table if not exists public.tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  space_id uuid not null
+    references public.spaces (id) on delete cascade,
+  project_id uuid
+    references public.projects (id) on delete set null,
+  title text not null,
+  priority text not null default 'media'
+    check (priority in ('baixa', 'media', 'alta')),
+  due_date date,
+  status text not null default 'todo'
+    check (status in ('todo', 'doing', 'done')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- study_plans: trilhas de estudo de um espaço.
+-- ---------------------------------------------------------------------
+create table if not exists public.study_plans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  space_id uuid not null
+    references public.spaces (id) on delete cascade,
+  title text not null,
+  description text not null default '',
+  area text not null default 'Geral',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- study_items: módulos/itens de uma trilha, com ordem de exibição.
+-- Excluir a trilha apaga os itens dela (cascade).
+-- ---------------------------------------------------------------------
+create table if not exists public.study_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  plan_id uuid not null
+    references public.study_plans (id) on delete cascade,
+  title text not null,
+  status text not null default 'a_fazer'
+    check (status in ('a_fazer', 'estudando', 'concluido')),
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- snippets: comandos e trechos de código salvos por espaço.
+-- ---------------------------------------------------------------------
+create table if not exists public.snippets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  space_id uuid not null
+    references public.spaces (id) on delete cascade,
+  title text not null,
+  language text not null default 'texto',
+  code text not null default '',
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- Índices: aceleram as consultas mais comuns (por dono e por espaço).
+-- ---------------------------------------------------------------------
+create index if not exists spaces_user_id_idx
+  on public.spaces (user_id);
+create index if not exists projects_user_id_idx
+  on public.projects (user_id);
+create index if not exists projects_space_id_idx
+  on public.projects (space_id);
+create index if not exists tasks_user_id_idx
+  on public.tasks (user_id);
+create index if not exists tasks_space_id_idx
+  on public.tasks (space_id);
+create index if not exists tasks_project_id_idx
+  on public.tasks (project_id);
+create index if not exists study_plans_user_id_idx
+  on public.study_plans (user_id);
+create index if not exists study_plans_space_id_idx
+  on public.study_plans (space_id);
+create index if not exists study_items_user_id_idx
+  on public.study_items (user_id);
+create index if not exists study_items_plan_id_idx
+  on public.study_items (plan_id);
+create index if not exists snippets_user_id_idx
+  on public.snippets (user_id);
+create index if not exists snippets_space_id_idx
+  on public.snippets (space_id);
+
+-- ---------------------------------------------------------------------
+-- Triggers de updated_at em todas as tabelas.
+-- ---------------------------------------------------------------------
+drop trigger if exists spaces_set_updated_at on public.spaces;
+create trigger spaces_set_updated_at
+  before update on public.spaces
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists projects_set_updated_at on public.projects;
+create trigger projects_set_updated_at
+  before update on public.projects
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists tasks_set_updated_at on public.tasks;
+create trigger tasks_set_updated_at
+  before update on public.tasks
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists study_plans_set_updated_at on public.study_plans;
+create trigger study_plans_set_updated_at
+  before update on public.study_plans
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists study_items_set_updated_at on public.study_items;
+create trigger study_items_set_updated_at
+  before update on public.study_items
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists snippets_set_updated_at on public.snippets;
+create trigger snippets_set_updated_at
+  before update on public.snippets
+  for each row execute function public.set_updated_at();
+
+-- =====================================================================
+-- Row Level Security (RLS)
+-- =====================================================================
+-- Com o RLS ligado, nenhuma linha é acessível até existir uma política
+-- permitindo. As políticas abaixo dizem, para cada tabela: a pessoa
+-- logada (auth.uid()) só pode ver, criar, alterar e excluir linhas em
+-- que user_id é ela mesma. Nas tabelas filhas, a criação/alteração
+-- também exige que o espaço (ou plano) pai seja dela, para ninguém
+-- pendurar dados no espaço de outra pessoa.
+-- "drop policy if exists" antes de cada "create policy" permite rodar
+-- este arquivo de novo sem erro.
+-- =====================================================================
+
+alter table public.spaces enable row level security;
+alter table public.projects enable row level security;
+alter table public.tasks enable row level security;
+alter table public.study_plans enable row level security;
+alter table public.study_items enable row level security;
+alter table public.snippets enable row level security;
+
+-- spaces ---------------------------------------------------------------
+drop policy if exists "spaces_select_own" on public.spaces;
+create policy "spaces_select_own" on public.spaces
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "spaces_insert_own" on public.spaces;
+create policy "spaces_insert_own" on public.spaces
+  for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "spaces_update_own" on public.spaces;
+create policy "spaces_update_own" on public.spaces
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "spaces_delete_own" on public.spaces;
+create policy "spaces_delete_own" on public.spaces
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- projects -------------------------------------------------------------
+drop policy if exists "projects_select_own" on public.projects;
+create policy "projects_select_own" on public.projects
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "projects_insert_own" on public.projects;
+create policy "projects_insert_own" on public.projects
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "projects_update_own" on public.projects;
+create policy "projects_update_own" on public.projects
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "projects_delete_own" on public.projects;
+create policy "projects_delete_own" on public.projects
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- tasks ----------------------------------------------------------------
+drop policy if exists "tasks_select_own" on public.tasks;
+create policy "tasks_select_own" on public.tasks
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "tasks_insert_own" on public.tasks;
+create policy "tasks_insert_own" on public.tasks
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+    and (
+      project_id is null
+      or exists (
+        select 1 from public.projects
+        where projects.id = project_id
+          and projects.user_id = auth.uid()
+          and projects.space_id = tasks.space_id
+      )
+    )
+  );
+
+drop policy if exists "tasks_update_own" on public.tasks;
+create policy "tasks_update_own" on public.tasks
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+    and (
+      project_id is null
+      or exists (
+        select 1 from public.projects
+        where projects.id = project_id
+          and projects.user_id = auth.uid()
+          and projects.space_id = tasks.space_id
+      )
+    )
+  );
+
+drop policy if exists "tasks_delete_own" on public.tasks;
+create policy "tasks_delete_own" on public.tasks
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- study_plans ----------------------------------------------------------
+drop policy if exists "study_plans_select_own" on public.study_plans;
+create policy "study_plans_select_own" on public.study_plans
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "study_plans_insert_own" on public.study_plans;
+create policy "study_plans_insert_own" on public.study_plans
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "study_plans_update_own" on public.study_plans;
+create policy "study_plans_update_own" on public.study_plans
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "study_plans_delete_own" on public.study_plans;
+create policy "study_plans_delete_own" on public.study_plans
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- study_items ----------------------------------------------------------
+drop policy if exists "study_items_select_own" on public.study_items;
+create policy "study_items_select_own" on public.study_items
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "study_items_insert_own" on public.study_items;
+create policy "study_items_insert_own" on public.study_items
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.study_plans
+      where study_plans.id = plan_id
+        and study_plans.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "study_items_update_own" on public.study_items;
+create policy "study_items_update_own" on public.study_items
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.study_plans
+      where study_plans.id = plan_id
+        and study_plans.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "study_items_delete_own" on public.study_items;
+create policy "study_items_delete_own" on public.study_items
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- snippets -------------------------------------------------------------
+drop policy if exists "snippets_select_own" on public.snippets;
+create policy "snippets_select_own" on public.snippets
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "snippets_insert_own" on public.snippets;
+create policy "snippets_insert_own" on public.snippets
+  for insert to authenticated
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "snippets_update_own" on public.snippets;
+create policy "snippets_update_own" on public.snippets
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (
+      select 1 from public.spaces
+      where spaces.id = space_id and spaces.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "snippets_delete_own" on public.snippets;
+create policy "snippets_delete_own" on public.snippets
+  for delete to authenticated
+  using (auth.uid() = user_id);
