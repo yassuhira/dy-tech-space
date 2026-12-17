@@ -49,8 +49,8 @@ Assim, ao criar a conta no app, a pessoa já entra direto. Se preferir manter a 
 ### 4. Copiar as chaves do projeto
 
 1. Abra **Settings > API**.
-2. Copie o **Project URL** e a chave **anon** (a chave pública, identificada como `anon` / `public`).
-3. Nunca use a chave `service_role` no app: ela ignora a segurança do banco. A chave `anon` pode ser pública porque quem protege os dados é o Row Level Security.
+2. Copie o **Project URL** (botão **Connect** no topo do projeto) e a **Publishable key** em **Settings > API Keys** (é a chave pública, chamada de `anon` nas versões antigas do painel).
+3. Nunca use a **Secret key** no app: ela ignora a segurança do banco. A chave publicável pode ser pública porque quem protege os dados é o Row Level Security.
 
 ### 5. Publicar na Vercel
 
@@ -59,7 +59,7 @@ Assim, ao criar a conta no app, a pessoa já entra direto. Se preferir manter a 
 3. O framework **Next.js** é detectado automaticamente; não mude os comandos de build.
 4. Em **Environment Variables**, cadastre as duas variáveis com os valores copiados do Supabase:
    - `NEXT_PUBLIC_SUPABASE_URL` = Project URL
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = chave anon
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = Publishable key
 5. Clique em **Deploy** e aguarde. No fim, a Vercel mostra o endereço público do app (algo como `https://dy-tech-space.vercel.app`).
 
 A partir daí, cada `git push` na branch principal publica uma nova versão automaticamente.
@@ -89,7 +89,7 @@ Para rodar em **modo local** (sem login, dados no navegador), basta iniciar:
 npm run dev
 ```
 
-Para testar o **modo nuvem** localmente, crie o arquivo `.env.local` a partir do exemplo e preencha com o Project URL e a chave anon do seu projeto Supabase. No **CMD**:
+Para testar o **modo nuvem** localmente, crie o arquivo `.env.local` a partir do exemplo e preencha com o Project URL e a Publishable key do seu projeto Supabase. No **CMD**:
 
 ```bat
 copy .env.example .env.local
