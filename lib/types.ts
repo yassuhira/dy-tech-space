@@ -1,5 +1,13 @@
 export type TaskStatus = "todo" | "doing" | "done";
 export type TaskPriority = "baixa" | "media" | "alta";
+/** Tipo do item de trabalho no backlog/board (Sprint 2). */
+export type TaskItemType =
+  | "tarefa"
+  | "bug"
+  | "ideia"
+  | "meta"
+  | "estudo"
+  | "pessoal";
 
 export type ProjectType = "projeto" | "laboratorio";
 export type ProjectStatus = "ideia" | "em_andamento" | "pausado" | "concluido";
@@ -35,6 +43,13 @@ export interface Task {
   /** Projeto vinculado dentro do mesmo espaço; "" quando não há vínculo. */
   projectId: string;
   title: string;
+  itemType: TaskItemType;
+  tags: string[];
+  /**
+   * Sprint semanal: data ISO (AAAA-MM-DD) da segunda-feira da semana
+   * escolhida, ou null quando o item está no backlog sem sprint.
+   */
+  sprintWeek: string | null;
   priority: TaskPriority;
   dueDate: string;
   status: TaskStatus;

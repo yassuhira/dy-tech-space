@@ -74,9 +74,11 @@ create table if not exists public.projects (
 );
 
 -- ---------------------------------------------------------------------
--- tasks: tarefas do board de um espaço.
--- project_id é opcional: excluir o projeto apenas desvincula a tarefa
--- (on delete set null), sem apagar a tarefa.
+-- tasks: itens de trabalho do backlog e do board de um espaço.
+-- project_id é opcional: excluir o projeto apenas desvincula o item
+-- (on delete set null), sem apagar o item.
+-- Sprint 2: item_type (tipo do item), tags (lista livre) e sprint_week
+-- (segunda-feira da semana da sprint; null = backlog sem sprint).
 -- ---------------------------------------------------------------------
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
@@ -87,6 +89,14 @@ create table if not exists public.tasks (
   project_id uuid
     references public.projects (id) on delete set null,
   title text not null,
+  item_type text not null default 'tarefa'
+    check (item_type in ('tarefa', 'bug', 'ideia', 'meta', 'estudo', 'pessoal')),
+  tags text[] not null default '{}',
+  sprint_week date
+    check (
+      sprint_week is null
+      or extract(isodow from sprint_week) = 1
+    ),
   priority text not null default 'media'
     check (priority in ('baixa', 'media', 'alta')),
   due_date date,
@@ -95,6 +105,50 @@ create table if not exists public.tasks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Bancos criados na Sprint 1 (tabela tasks já existente sem as colunas
+-- da Sprint 2): o mesmo ajuste de supabase/sprint-2.sql, para este
+-- arquivo continuar servindo tanto para instalação nova quanto para
+-- atualização. Itens existentes ganham os padrões, nada é apagado.
+alter table public.tasks
+  add column if not exists item_type text not null default 'tarefa';
+alter table public.tasks
+  add column if not exists tags text[] not null default '{}';
+alter table public.tasks
+  add column if not exists sprint_week date;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'tasks_item_type_check'
+      and conrelid = 'public.tasks'::regclass
+  ) then
+    alter table public.tasks
+      add constraint tasks_item_type_check
+      check (item_type in ('tarefa', 'bug', 'ideia', 'meta', 'estudo', 'pessoal'));
+  end if;
+end
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'tasks_sprint_week_monday_check'
+      and conrelid = 'public.tasks'::regclass
+  ) then
+    alter table public.tasks
+      add constraint tasks_sprint_week_monday_check
+      check (
+        sprint_week is null
+        or extract(isodow from sprint_week) = 1
+      );
+  end if;
+end
+$$;
 
 -- ---------------------------------------------------------------------
 -- study_plans: trilhas de estudo de um espaço.
@@ -162,6 +216,12 @@ create index if not exists tasks_space_id_idx
   on public.tasks (space_id);
 create index if not exists tasks_project_id_idx
   on public.tasks (project_id);
+create index if not exists tasks_sprint_week_idx
+  on public.tasks (sprint_week);
+create index if not exists tasks_item_type_idx
+  on public.tasks (item_type);
+create index if not exists tasks_tags_idx
+  on public.tasks using gin (tags);
 create index if not exists study_plans_user_id_idx
   on public.study_plans (user_id);
 create index if not exists study_plans_space_id_idx

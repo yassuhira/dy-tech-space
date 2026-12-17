@@ -1,0 +1,128 @@
+import type { TaskItemType } from "./types";
+
+/**
+ * Regras dos itens de trabalho do backlog/board (Sprint 2).
+ *
+ * Uma "sprint" aqui é simplesmente uma semana do calendário: o item guarda
+ * a data ISO (AAAA-MM-DD) da segunda-feira da semana escolhida, ou null
+ * quando está no backlog sem sprint. Guardar a segunda-feira torna a
+ * comparação "é desta semana?" uma igualdade de texto simples e estável
+ * entre aparelhos, sem depender de fuso na leitura.
+ */
+
+export const TASK_ITEM_TYPES: TaskItemType[] = [
+  "tarefa",
+  "bug",
+  "ideia",
+  "meta",
+  "estudo",
+  "pessoal",
+];
+
+export function isTaskItemType(value: unknown): value is TaskItemType {
+  return (
+    typeof value === "string" &&
+    (TASK_ITEM_TYPES as string[]).includes(value)
+  );
+}
+
+/** Data local no formato AAAA-MM-DD (o mesmo dos campos de prazo). */
+export function toISODate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function todayISO(): string {
+  return toISODate(new Date());
+}
+
+/** Segunda-feira da semana que contém a data informada. */
+export function mondayOf(date: Date): Date {
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  // getDay(): 0 = domingo ... 6 = sábado. A semana começa na segunda.
+  const offset = (monday.getDay() + 6) % 7;
+  monday.setDate(monday.getDate() - offset);
+  return monday;
+}
+
+export function currentSprintWeek(): string {
+  return toISODate(mondayOf(new Date()));
+}
+
+export function nextSprintWeek(): string {
+  const monday = mondayOf(new Date());
+  monday.setDate(monday.getDate() + 7);
+  return toISODate(monday);
+}
+
+/**
+ * Aceita qualquer data AAAA-MM-DD válida e devolve a segunda-feira daquela
+ * semana. Valor ausente ou inválido vira null (item sem sprint).
+ */
+export function normalizeSprintWeek(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return toISODate(mondayOf(date));
+}
+
+/** Rótulo amigável: "Semana de 15/12" (com ano se for outro ano). */
+export function sprintLabel(sprintWeek: string | null): string {
+  if (!sprintWeek) return "Sem sprint";
+  const [year, month, day] = sprintWeek.split("-");
+  const base = `Semana de ${day}/${month}`;
+  return Number(year) === new Date().getFullYear()
+    ? base
+    : `${base}/${year}`;
+}
+
+/** Nome relativo da sprint, quando é a atual ou a próxima. */
+export function sprintRelativeLabel(sprintWeek: string | null): string {
+  if (!sprintWeek) return "Backlog (sem sprint)";
+  if (sprintWeek === currentSprintWeek()) {
+    return `Sprint atual · ${sprintLabel(sprintWeek)}`;
+  }
+  if (sprintWeek === nextSprintWeek()) {
+    return `Próxima sprint · ${sprintLabel(sprintWeek)}`;
+  }
+  return sprintLabel(sprintWeek);
+}
+
+/**
+ * Tags digitadas como texto separado por vírgula viram lista limpa:
+ * sem espaços nas pontas, sem vazias, sem duplicadas (ignorando caixa),
+ * com limite de tamanho para não poluir o card.
+ */
+export function parseTags(value: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const part of value.split(",")) {
+    const tag = part.trim().slice(0, 40);
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= 12) break;
+  }
+  return tags;
+}
+
+/** Normaliza tags vindas do banco ou do armazenamento local antigo. */
+export function normalizeTags(value: unknown): string[] {
+  if (typeof value === "string") return parseTags(value);
+  if (!Array.isArray(value)) return [];
+  return parseTags(
+    value.filter((tag) => typeof tag === "string").join(","),
+  );
+}

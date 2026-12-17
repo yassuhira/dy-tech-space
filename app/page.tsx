@@ -5,6 +5,18 @@ import AuthPanel from "@/components/AuthPanel";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
 import { isCloudConfigured, supabase } from "@/lib/supabase";
+import {
+  TASK_ITEM_TYPES,
+  currentSprintWeek,
+  isTaskItemType,
+  nextSprintWeek,
+  normalizeSprintWeek,
+  normalizeTags,
+  parseTags,
+  sprintLabel,
+  sprintRelativeLabel,
+  todayISO,
+} from "@/lib/work-items";
 import type {
   AppState,
   Project,
@@ -14,6 +26,7 @@ import type {
   StudyItemStatus,
   StudyPlan,
   Task,
+  TaskItemType,
   TaskPriority,
   TaskStatus,
 } from "@/lib/types";
@@ -26,6 +39,19 @@ const COLUMNS: { status: TaskStatus; title: string; hint: string }[] = [
   { status: "done", title: "Concluído", hint: "Entregas finalizadas" },
 ];
 const STATUS_ORDER: TaskStatus[] = ["todo", "doing", "done"];
+const ITEM_TYPE_LABEL: Record<TaskItemType, string> = {
+  tarefa: "Tarefa",
+  bug: "Bug",
+  ideia: "Ideia",
+  meta: "Meta",
+  estudo: "Estudo",
+  pessoal: "Pessoal",
+};
+const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  todo: "A fazer",
+  doing: "Fazendo",
+  done: "Concluído",
+};
 const PRIORITY_LABEL: Record<TaskPriority, string> = {
   baixa: "Baixa",
   media: "Média",
@@ -47,10 +73,17 @@ const STUDY_STATUS_LABEL: Record<StudyItemStatus, string> = {
   concluido: "Concluído",
 };
 
-type View = "dashboard" | "projects" | "board" | "plans" | "snippets";
+type View =
+  | "dashboard"
+  | "backlog"
+  | "projects"
+  | "board"
+  | "plans"
+  | "snippets";
 
 const VIEW_TABS: { view: View; label: string }[] = [
   { view: "dashboard", label: "Visão geral" },
+  { view: "backlog", label: "Backlog" },
   { view: "projects", label: "Projetos" },
   { view: "board", label: "Board" },
   { view: "plans", label: "Estudos" },
@@ -173,6 +206,10 @@ function normalizeState(raw: unknown): AppState | null {
         spaceId,
         projectId: linked && linked.spaceId === spaceId ? linked.id : "",
         title: asString(task.title),
+        // Sprint 2: itens antigos não têm estes campos e ganham padrões.
+        itemType: isTaskItemType(task.itemType) ? task.itemType : "tarefa",
+        tags: normalizeTags(task.tags),
+        sprintWeek: normalizeSprintWeek(task.sprintWeek),
         priority: (["baixa", "media", "alta"].includes(asString(task.priority))
           ? task.priority
           : "media") as TaskPriority,
@@ -273,9 +310,28 @@ export default function HomePage() {
   const [projectLink, setProjectLink] = useState("");
 
   const [taskTitle, setTaskTitle] = useState("");
+  const [taskItemType, setTaskItemType] = useState<TaskItemType>("tarefa");
+  const [taskTags, setTaskTags] = useState("");
+  // "" = sem sprint; senão, a segunda-feira da semana escolhida.
+  const [taskSprintWeek, setTaskSprintWeek] = useState("");
+  // Data livre opcional: qualquer dia da semana desejada (vale a segunda).
+  const [taskSprintDate, setTaskSprintDate] = useState("");
   const [taskPriority, setTaskPriority] = useState<TaskPriority>("media");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskProjectId, setTaskProjectId] = useState("");
+  const [taskStatus, setTaskStatus] = useState<TaskStatus>("todo");
+  const [editingTaskId, setEditingTaskId] = useState("");
+
+  const [backlogSearch, setBacklogSearch] = useState("");
+  const [backlogStatus, setBacklogStatus] = useState<"all" | TaskStatus>("all");
+  const [backlogType, setBacklogType] = useState<"all" | TaskItemType>("all");
+  const [backlogPriority, setBacklogPriority] = useState<
+    "all" | TaskPriority
+  >("all");
+  const [backlogTag, setBacklogTag] = useState("all");
+  const [backlogSprint, setBacklogSprint] = useState<
+    "all" | "current" | "next" | "none"
+  >("all");
 
   const [planTitle, setPlanTitle] = useState("");
   const [planDescription, setPlanDescription] = useState("");
@@ -475,6 +531,105 @@ export default function HomePage() {
     });
   }, [selectedSpace?.id, snippetSearch, state.snippets]);
 
+  // Sprint 2: semana atual/próxima e derivados do backlog do espaço.
+  const thisSprintWeek = currentSprintWeek();
+  const upcomingSprintWeek = nextSprintWeek();
+  const today = todayISO();
+  const isOverdue = (task: Task) =>
+    task.status !== "done" && Boolean(task.dueDate) && task.dueDate < today;
+
+  const spaceTags = useMemo(
+    () =>
+      [...new Set(spaceTasks.flatMap((task) => task.tags))].sort((a, b) =>
+        a.localeCompare(b, "pt-BR"),
+      ),
+    [spaceTasks],
+  );
+
+  const backlogTasks = useMemo(() => {
+    const term = backlogSearch.trim().toLowerCase();
+    const priorityWeight = { alta: 0, media: 1, baixa: 2 };
+    return spaceTasks
+      .filter((task) => {
+        if (backlogStatus !== "all" && task.status !== backlogStatus) {
+          return false;
+        }
+        if (backlogType !== "all" && task.itemType !== backlogType) {
+          return false;
+        }
+        if (backlogPriority !== "all" && task.priority !== backlogPriority) {
+          return false;
+        }
+        if (backlogTag !== "all" && !task.tags.includes(backlogTag)) {
+          return false;
+        }
+        if (backlogSprint === "current" && task.sprintWeek !== thisSprintWeek) {
+          return false;
+        }
+        if (backlogSprint === "next" && task.sprintWeek !== upcomingSprintWeek) {
+          return false;
+        }
+        if (backlogSprint === "none" && task.sprintWeek !== null) {
+          return false;
+        }
+        if (!term) return true;
+        const project = spaceProjects.find(
+          (item) => item.id === task.projectId,
+        );
+        return [
+          task.title,
+          ITEM_TYPE_LABEL[task.itemType],
+          task.tags.join(" "),
+          project?.title ?? "",
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(term);
+      })
+      .sort((a, b) => {
+        // Concluídos por último; depois atrasados, prazo, prioridade e
+        // mais recentes primeiro como desempate.
+        const doneWeight = (task: Task) => (task.status === "done" ? 1 : 0);
+        if (doneWeight(a) !== doneWeight(b)) return doneWeight(a) - doneWeight(b);
+        const overdueWeight = (task: Task) => (isOverdue(task) ? 0 : 1);
+        if (overdueWeight(a) !== overdueWeight(b)) {
+          return overdueWeight(a) - overdueWeight(b);
+        }
+        if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
+          return a.dueDate.localeCompare(b.dueDate);
+        }
+        if (Boolean(a.dueDate) !== Boolean(b.dueDate)) {
+          return a.dueDate ? -1 : 1;
+        }
+        if (priorityWeight[a.priority] !== priorityWeight[b.priority]) {
+          return priorityWeight[a.priority] - priorityWeight[b.priority];
+        }
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+    // isOverdue/thisSprintWeek derivam da data de hoje a cada renderização.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    backlogPriority,
+    backlogSearch,
+    backlogSprint,
+    backlogStatus,
+    backlogTag,
+    backlogType,
+    spaceProjects,
+    spaceTasks,
+  ]);
+
+  const currentSprintOpen = spaceTasks.filter(
+    (task) => task.sprintWeek === thisSprintWeek && task.status !== "done",
+  );
+  const currentSprintDone = spaceTasks.filter(
+    (task) => task.sprintWeek === thisSprintWeek && task.status === "done",
+  );
+  const overdueTasks = spaceTasks.filter(isOverdue);
+  const noSprintOpen = spaceTasks.filter(
+    (task) => task.sprintWeek === null && task.status !== "done",
+  );
+
   const openTasks = state.tasks.filter((task) => task.status !== "done");
   const doneTasks = state.tasks.filter((task) => task.status === "done");
   const activeProjects = state.projects.filter(
@@ -521,8 +676,23 @@ export default function HomePage() {
     };
   }
 
-  function selectSpace(spaceId: string) {
+  function resetTaskForm() {
+    setTaskTitle("");
+    setTaskItemType("tarefa");
+    setTaskTags("");
+    setTaskSprintWeek("");
+    setTaskSprintDate("");
+    setTaskPriority("media");
+    setTaskDueDate("");
     setTaskProjectId("");
+    setTaskStatus("todo");
+    setEditingTaskId("");
+  }
+
+  function selectSpace(spaceId: string) {
+    resetTaskForm();
+    setBacklogSearch("");
+    setBacklogTag("all");
     setSnippetSearch("");
     setState((current) => ({ ...current, selectedSpaceId: spaceId }));
   }
@@ -677,7 +847,12 @@ export default function HomePage() {
     syncCloud(() => cloud.deleteProject(project.id));
   }
 
-  function createTask(event: FormEvent) {
+  /**
+   * Cria um item novo ou salva a edição do item aberto no formulário.
+   * O mesmo formulário serve ao backlog e ao board; o item é o mesmo nos
+   * dois lugares, só muda a forma de enxergar (lista x colunas).
+   */
+  function saveTask(event: FormEvent) {
     event.preventDefault();
     const title = taskTitle.trim();
     if (!title || !selectedSpace) return;
@@ -687,22 +862,69 @@ export default function HomePage() {
     )
       ? taskProjectId
       : "";
-    const task: Task = {
-      id: uid(),
-      spaceId: selectedSpace.id,
+    const sprintWeek = taskSprintDate
+      ? normalizeSprintWeek(taskSprintDate)
+      : normalizeSprintWeek(taskSprintWeek);
+    const fields = {
       projectId: linkedProject,
       title,
+      itemType: taskItemType,
+      tags: parseTags(taskTags),
+      sprintWeek,
       priority: taskPriority,
       dueDate: taskDueDate,
-      status: "todo",
-      createdAt: new Date().toISOString(),
+      status: taskStatus,
     };
-    setState((current) => ({ ...current, tasks: [task, ...current.tasks] }));
-    syncCloud((userId) => cloud.insertTask(userId, task));
-    setTaskTitle("");
-    setTaskPriority("media");
-    setTaskDueDate("");
-    setTaskProjectId("");
+
+    if (editingTaskId) {
+      const existing = state.tasks.find((task) => task.id === editingTaskId);
+      if (!existing) {
+        resetTaskForm();
+        return;
+      }
+      const updated: Task = { ...existing, ...fields };
+      setState((current) => ({
+        ...current,
+        tasks: current.tasks.map((task) =>
+          task.id === updated.id ? updated : task,
+        ),
+      }));
+      syncCloud(() => cloud.updateTask(updated));
+    } else {
+      const task: Task = {
+        id: uid(),
+        spaceId: selectedSpace.id,
+        createdAt: new Date().toISOString(),
+        ...fields,
+      };
+      setState((current) => ({ ...current, tasks: [task, ...current.tasks] }));
+      syncCloud((userId) => cloud.insertTask(userId, task));
+    }
+    resetTaskForm();
+  }
+
+  function startEditTask(task: Task) {
+    setEditingTaskId(task.id);
+    setTaskTitle(task.title);
+    setTaskItemType(task.itemType);
+    setTaskTags(task.tags.join(", "));
+    setTaskSprintWeek(task.sprintWeek ?? "");
+    setTaskSprintDate("");
+    setTaskPriority(task.priority);
+    setTaskDueDate(task.dueDate);
+    setTaskProjectId(task.projectId);
+    setTaskStatus(task.status);
+    setView("backlog");
+  }
+
+  function changeTaskStatus(task: Task, status: TaskStatus) {
+    setState((current) => ({
+      ...current,
+      tasks: current.tasks.map((item) =>
+        item.id === task.id ? { ...item, status } : item,
+      ),
+    }));
+    syncCloud(() => cloud.updateTaskStatus(task.id, status));
   }
 
   function moveTask(task: Task, direction: -1 | 1) {
@@ -719,6 +941,7 @@ export default function HomePage() {
   }
 
   function deleteTask(taskId: string) {
+    if (editingTaskId === taskId) resetTaskForm();
     setState((current) => ({
       ...current,
       tasks: current.tasks.filter((task) => task.id !== taskId),
@@ -864,6 +1087,199 @@ export default function HomePage() {
       snippets: current.snippets.filter((item) => item.id !== snippet.id),
     }));
     syncCloud(() => cloud.deleteSnippet(snippet.id));
+  }
+
+  /** Chips de tipo, sprint e tags de um item (backlog e board). */
+  function renderTaskChips(task: Task) {
+    return (
+      <div className="chip-row task-chips">
+        <span className={`chip chip-item-type type-${task.itemType}`}>
+          {ITEM_TYPE_LABEL[task.itemType]}
+        </span>
+        {task.sprintWeek && (
+          <span
+            className={`chip chip-sprint${
+              task.sprintWeek === thisSprintWeek ? " chip-sprint-current" : ""
+            }`}
+          >
+            {sprintRelativeLabel(task.sprintWeek)}
+          </span>
+        )}
+        {task.tags.map((tag) => (
+          <span className="chip chip-tag" key={tag}>
+            #{tag}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  /**
+   * Formulário de item compartilhado entre backlog e board.
+   * Criando, o status padrão é "A fazer"; editando (pelo backlog), todos
+   * os campos vêm preenchidos e dá para trocar inclusive o status.
+   */
+  function renderTaskForm() {
+    const editing = Boolean(editingTaskId);
+    const sprintOptions = [
+      { value: "", label: "Sem sprint (backlog)" },
+      {
+        value: thisSprintWeek,
+        label: `Sprint atual · ${sprintLabel(thisSprintWeek)}`,
+      },
+      {
+        value: upcomingSprintWeek,
+        label: `Próxima sprint · ${sprintLabel(upcomingSprintWeek)}`,
+      },
+    ];
+    if (
+      taskSprintWeek &&
+      !sprintOptions.some((option) => option.value === taskSprintWeek)
+    ) {
+      sprintOptions.push({
+        value: taskSprintWeek,
+        label: sprintLabel(taskSprintWeek),
+      });
+    }
+    return (
+      <form className="panel-form task-form" onSubmit={saveTask}>
+        <div className="form-heading">
+          <h2>
+            {editing
+              ? "Editar item"
+              : `Novo item em ${selectedSpace?.name ?? ""}`}
+          </h2>
+          <p>
+            {editing
+              ? "Ajuste tipo, tags, sprint, prioridade, prazo e status."
+              : "Entra no backlog e no board, na coluna “A fazer”."}
+          </p>
+        </div>
+        <label className="task-title-field">
+          Título
+          <input
+            value={taskTitle}
+            onChange={(event) => setTaskTitle(event.target.value)}
+            placeholder="O que precisa ser feito?"
+            required
+          />
+        </label>
+        <label>
+          Tipo
+          <select
+            value={taskItemType}
+            onChange={(event) =>
+              setTaskItemType(event.target.value as TaskItemType)
+            }
+          >
+            {TASK_ITEM_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {ITEM_TYPE_LABEL[type]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Projeto (opcional)
+          <select
+            value={taskProjectId}
+            onChange={(event) => setTaskProjectId(event.target.value)}
+          >
+            <option value="">Sem projeto</option>
+            {spaceProjects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Sprint
+          <select
+            value={taskSprintWeek}
+            onChange={(event) => {
+              setTaskSprintWeek(event.target.value);
+              setTaskSprintDate("");
+            }}
+          >
+            {sprintOptions.map((option) => (
+              <option key={option.value || "none"} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Outra semana (opcional)
+          <input
+            type="date"
+            value={taskSprintDate}
+            onChange={(event) => setTaskSprintDate(event.target.value)}
+            aria-label="Qualquer dia da semana da sprint desejada"
+          />
+        </label>
+        <label>
+          Prioridade
+          <select
+            value={taskPriority}
+            onChange={(event) =>
+              setTaskPriority(event.target.value as TaskPriority)
+            }
+          >
+            <option value="baixa">Baixa</option>
+            <option value="media">Média</option>
+            <option value="alta">Alta</option>
+          </select>
+        </label>
+        <label>
+          Prazo (opcional)
+          <input
+            type="date"
+            value={taskDueDate}
+            onChange={(event) => setTaskDueDate(event.target.value)}
+          />
+        </label>
+        <label>
+          Tags (separadas por vírgula)
+          <input
+            value={taskTags}
+            onChange={(event) => setTaskTags(event.target.value)}
+            placeholder="Ex.: sql, urgente, casa"
+          />
+        </label>
+        {editing && (
+          <label>
+            Status
+            <select
+              value={taskStatus}
+              onChange={(event) =>
+                setTaskStatus(event.target.value as TaskStatus)
+              }
+            >
+              {STATUS_ORDER.map((status) => (
+                <option key={status} value={status}>
+                  {TASK_STATUS_LABEL[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="task-form-actions">
+          <button type="submit" className="primary-button">
+            {editing ? "Salvar alterações" : "Adicionar item"}
+          </button>
+          {editing && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={resetTaskForm}
+            >
+              Cancelar edição
+            </button>
+          )}
+        </div>
+      </form>
+    );
   }
 
   function renderSpaceForm({
@@ -1197,6 +1613,19 @@ export default function HomePage() {
                 <small>Entregas já finalizadas</small>
               </article>
               <article className="metric-card">
+                <span>Sprint atual</span>
+                <strong>{currentSprintOpen.length}</strong>
+                <small>
+                  {sprintLabel(thisSprintWeek)} neste espaço ·{" "}
+                  {currentSprintDone.length} concluído(s)
+                </small>
+              </article>
+              <article className="metric-card">
+                <span>Atrasados</span>
+                <strong>{overdueTasks.length}</strong>
+                <small>Itens abertos com prazo vencido neste espaço</small>
+              </article>
+              <article className="metric-card">
                 <span>Snippets</span>
                 <strong>{state.snippets.length}</strong>
                 <small>Comandos e trechos salvos</small>
@@ -1214,6 +1643,13 @@ export default function HomePage() {
             </div>
 
             <nav className="shortcut-row" aria-label="Atalhos">
+              <button type="button" onClick={() => setView("backlog")}>
+                Backlog{" "}
+                <span>
+                  {spaceTasks.filter((task) => task.status !== "done").length}{" "}
+                  item(ns) aberto(s) · {noSprintOpen.length} sem sprint
+                </span>
+              </button>
               <button type="button" onClick={() => setView("projects")}>
                 Projetos <span>{spaceProjects.length} neste espaço</span>
               </button>
@@ -1285,8 +1721,12 @@ export default function HomePage() {
                               <strong>{task.title}</strong>
                               <small>
                                 {space?.name}
-                                {project ? ` · ${project.title}` : ""} ·
-                                Prioridade{" "}
+                                {project ? ` · ${project.title}` : ""} ·{" "}
+                                {ITEM_TYPE_LABEL[task.itemType]}
+                                {task.sprintWeek
+                                  ? ` · ${sprintRelativeLabel(task.sprintWeek)}`
+                                  : ""}{" "}
+                                · Prioridade{" "}
                                 {PRIORITY_LABEL[task.priority].toLowerCase()}
                                 {task.dueDate
                                   ? ` · até ${formatDueDate(task.dueDate)}`
@@ -1339,6 +1779,223 @@ export default function HomePage() {
                 )}
               </article>
             </div>
+          </section>
+        )}
+
+        {view === "backlog" && (
+          <section aria-label={`Backlog de ${selectedSpace.name}`}>
+            {renderTaskForm()}
+
+            <div className="backlog-summary" aria-label="Resumo do backlog">
+              <span>
+                <strong>{spaceTasks.length}</strong> item(ns) no espaço
+              </span>
+              <span>
+                <strong>{currentSprintOpen.length}</strong> aberto(s) na
+                sprint atual ({sprintLabel(thisSprintWeek)})
+              </span>
+              <span>
+                <strong>{noSprintOpen.length}</strong> aberto(s) sem sprint
+              </span>
+              <span>
+                <strong>{overdueTasks.length}</strong> atrasado(s)
+              </span>
+            </div>
+
+            <div className="backlog-toolbar">
+              <label className="backlog-search">
+                <span className="sr-only">Buscar no backlog</span>
+                <input
+                  type="search"
+                  value={backlogSearch}
+                  onChange={(event) => setBacklogSearch(event.target.value)}
+                  placeholder="Buscar por título, tipo, tag ou projeto"
+                />
+              </label>
+              <label>
+                Status
+                <select
+                  value={backlogStatus}
+                  onChange={(event) =>
+                    setBacklogStatus(event.target.value as "all" | TaskStatus)
+                  }
+                >
+                  <option value="all">Todos</option>
+                  {STATUS_ORDER.map((status) => (
+                    <option key={status} value={status}>
+                      {TASK_STATUS_LABEL[status]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Tipo
+                <select
+                  value={backlogType}
+                  onChange={(event) =>
+                    setBacklogType(event.target.value as "all" | TaskItemType)
+                  }
+                >
+                  <option value="all">Todos</option>
+                  {TASK_ITEM_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {ITEM_TYPE_LABEL[type]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Prioridade
+                <select
+                  value={backlogPriority}
+                  onChange={(event) =>
+                    setBacklogPriority(
+                      event.target.value as "all" | TaskPriority,
+                    )
+                  }
+                >
+                  <option value="all">Todas</option>
+                  <option value="alta">Alta</option>
+                  <option value="media">Média</option>
+                  <option value="baixa">Baixa</option>
+                </select>
+              </label>
+              <label>
+                Tag
+                <select
+                  value={backlogTag}
+                  onChange={(event) => setBacklogTag(event.target.value)}
+                >
+                  <option value="all">Todas</option>
+                  {spaceTags.map((tag) => (
+                    <option key={tag} value={tag}>
+                      #{tag}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Sprint
+                <select
+                  value={backlogSprint}
+                  onChange={(event) =>
+                    setBacklogSprint(
+                      event.target.value as
+                        | "all"
+                        | "current"
+                        | "next"
+                        | "none",
+                    )
+                  }
+                >
+                  <option value="all">Todas</option>
+                  <option value="current">
+                    Sprint atual · {sprintLabel(thisSprintWeek)}
+                  </option>
+                  <option value="next">
+                    Próxima · {sprintLabel(upcomingSprintWeek)}
+                  </option>
+                  <option value="none">Sem sprint (backlog)</option>
+                </select>
+              </label>
+            </div>
+
+            <p className="backlog-count" role="status">
+              {backlogTasks.length} item(ns) encontrado(s), ordenados por
+              prazo e prioridade, concluídos por último.
+            </p>
+
+            {backlogTasks.length === 0 ? (
+              <p className="empty-state large">
+                {spaceTasks.length === 0
+                  ? "Nenhum item neste espaço ainda. Crie o primeiro usando o formulário acima; ele aparece aqui e no board."
+                  : "Nenhum item combina com a busca e os filtros atuais neste espaço."}
+              </p>
+            ) : (
+              <ul className="backlog-list">
+                {backlogTasks.map((task) => {
+                  const project = spaceProjects.find(
+                    (item) => item.id === task.projectId,
+                  );
+                  const overdue = isOverdue(task);
+                  return (
+                    <li
+                      key={task.id}
+                      className={`backlog-item${
+                        task.status === "done" ? " done" : ""
+                      }${overdue ? " overdue" : ""}`}
+                    >
+                      <div className="backlog-item-main">
+                        {renderTaskChips(task)}
+                        <h3>{task.title}</h3>
+                        <p className="backlog-meta">
+                          <span
+                            className={`priority priority-${task.priority}`}
+                          >
+                            {PRIORITY_LABEL[task.priority]}
+                          </span>
+                          {project && (
+                            <span>
+                              {PROJECT_TYPE_LABEL[project.type]}:{" "}
+                              {project.title}
+                            </span>
+                          )}
+                          <span>
+                            {task.sprintWeek
+                              ? sprintRelativeLabel(task.sprintWeek)
+                              : "Backlog (sem sprint)"}
+                          </span>
+                          {task.dueDate && (
+                            <span className={overdue ? "due-overdue" : ""}>
+                              {overdue ? "Atrasado · prazo " : "Prazo "}
+                              {formatDueDate(task.dueDate)}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="backlog-item-actions">
+                        <label>
+                          <span className="sr-only">
+                            Status de {task.title}
+                          </span>
+                          <select
+                            value={task.status}
+                            onChange={(event) =>
+                              changeTaskStatus(
+                                task,
+                                event.target.value as TaskStatus,
+                              )
+                            }
+                          >
+                            {STATUS_ORDER.map((status) => (
+                              <option key={status} value={status}>
+                                {TASK_STATUS_LABEL[status]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => startEditTask(task)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="delete-button"
+                          onClick={() => deleteTask(task.id)}
+                          aria-label={`Excluir item ${task.title}`}
+                          title="Excluir item"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
         )}
 
@@ -1550,59 +2207,7 @@ export default function HomePage() {
 
         {view === "board" && (
           <section aria-label={`Board de ${selectedSpace.name}`}>
-            <form className="panel-form task-form" onSubmit={createTask}>
-              <div>
-                <h2>Nova tarefa em {selectedSpace.name}</h2>
-                <p>Ela entra na coluna “A fazer”.</p>
-              </div>
-              <label className="task-title-field">
-                Título
-                <input
-                  value={taskTitle}
-                  onChange={(event) => setTaskTitle(event.target.value)}
-                  placeholder="O que precisa ser feito?"
-                  required
-                />
-              </label>
-              <label>
-                Projeto (opcional)
-                <select
-                  value={taskProjectId}
-                  onChange={(event) => setTaskProjectId(event.target.value)}
-                >
-                  <option value="">Sem projeto</option>
-                  {spaceProjects.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Prioridade
-                <select
-                  value={taskPriority}
-                  onChange={(event) =>
-                    setTaskPriority(event.target.value as TaskPriority)
-                  }
-                >
-                  <option value="baixa">Baixa</option>
-                  <option value="media">Média</option>
-                  <option value="alta">Alta</option>
-                </select>
-              </label>
-              <label>
-                Prazo (opcional)
-                <input
-                  type="date"
-                  value={taskDueDate}
-                  onChange={(event) => setTaskDueDate(event.target.value)}
-                />
-              </label>
-              <button type="submit" className="primary-button">
-                Adicionar tarefa
-              </button>
-            </form>
+            {renderTaskForm()}
 
             <div className="board">
               {COLUMNS.map((column) => {
@@ -1646,6 +2251,7 @@ export default function HomePage() {
                                 </button>
                               </div>
                               <h3>{task.title}</h3>
+                              {renderTaskChips(task)}
                               {project && (
                                 <button
                                   type="button"
@@ -1658,8 +2264,13 @@ export default function HomePage() {
                                 </button>
                               )}
                               {task.dueDate && (
-                                <p className="due-date">
-                                  Prazo: {formatDueDate(task.dueDate)}
+                                <p
+                                  className={`due-date${
+                                    isOverdue(task) ? " due-overdue" : ""
+                                  }`}
+                                >
+                                  {isOverdue(task) ? "Atrasado · prazo: " : "Prazo: "}
+                                  {formatDueDate(task.dueDate)}
                                 </p>
                               )}
                               <div className="task-actions">
@@ -1678,6 +2289,14 @@ export default function HomePage() {
                                   aria-label={`Avançar tarefa ${task.title}`}
                                 >
                                   Avançar →
+                                </button>
+                                <button
+                                  type="button"
+                                  className="task-edit-button"
+                                  onClick={() => startEditTask(task)}
+                                  aria-label={`Editar item ${task.title} no backlog`}
+                                >
+                                  Editar no backlog
                                 </button>
                               </div>
                             </article>

@@ -2,7 +2,7 @@
 
 O **DY Tech Space** é um aplicativo web instalável (PWA) de organização pessoal, inspirado no conceito de ferramentas de gestão de projetos como o Azure DevOps, mas pensado para uso individual e para qualquer área da vida — não apenas programação.
 
-A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer área — estudos, projetos, trabalho, vida pessoal ou o que a pessoa quiser — cada um com suas abas de trabalho: visão geral, projetos, board, estudos e snippets. Não há ambiente predefinido: o app começa totalmente vazio e a pessoa cria o primeiro espaço do jeito dela.
+A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer área — estudos, projetos, trabalho, vida pessoal ou o que a pessoa quiser — cada um com suas abas de trabalho: visão geral, backlog, projetos, board, estudos e snippets. Não há ambiente predefinido: o app começa totalmente vazio e a pessoa cria o primeiro espaço do jeito dela.
 
 ## Funcionalidades atuais
 
@@ -10,9 +10,10 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer áre
 - **Conta e nuvem (Sprint 1):** cadastro e login por e-mail e senha com [Supabase](https://supabase.com/) (autenticação + banco Postgres). Com login, espaços, projetos, tarefas, planos de estudo, itens e snippets ficam salvos na conta e sincronizam entre PC e celular. Cada usuário só enxerga os próprios dados, garantido pelo Row Level Security do banco.
 - **Importação dos dados locais:** quem já usava o app antes do login, ao entrar pela primeira vez com a conta ainda vazia, recebe a oferta de importar os dados salvos naquele navegador para a conta, sem apagar a cópia local.
 - **Espaços personalizáveis:** crie quantos espaços quiser, selecione um na barra lateral e exclua qualquer espaço (inclusive o último, o que apaga os dados vinculados a ele, com confirmação, e volta à tela inicial vazia).
-- **Visão geral:** contagem de espaços, projetos ativos, tarefas abertas e concluídas, snippets e progresso geral dos estudos, com atalhos para as abas, próximas tarefas e planos em andamento.
+- **Visão geral:** contagem de espaços, projetos ativos, tarefas abertas e concluídas, itens da sprint atual, atrasados, snippets e progresso geral dos estudos, com atalhos para as abas, próximas tarefas e planos em andamento.
+- **Backlog e sprints semanais (Sprint 2):** lista de itens de trabalho do espaço com busca por texto e filtros por status, tipo, prioridade, tag e sprint. Cada item tem tipo (Tarefa, Bug, Ideia, Meta, Estudo ou Pessoal), tags livres separadas por vírgula, prioridade, prazo opcional, projeto vinculado opcional e sprint semanal opcional — sprint atual, próxima semana, outra semana escolhida por data, ou nenhuma (fica no backlog). A lista ordena por prazo e prioridade, com concluídos por último e atrasados destacados, e permite trocar o status, editar todos os campos e excluir direto na lista.
 - **Projetos e laboratórios:** dentro de cada espaço, crie projetos com área/categoria, tipo (Projeto ou Laboratório), status (Ideia, Em andamento, Pausado ou Concluído), descrição, próximo passo, stack/tags e link opcional. O card mostra quantas tarefas vinculadas estão abertas e permite trocar o status.
-- **Board por espaço:** colunas **A fazer**, **Fazendo** e **Concluído**; adicione tarefas com título, prioridade, prazo opcional e vínculo opcional a um projeto do espaço; mova tarefas entre colunas com botões (funciona bem no celular) e exclua tarefas. Excluir um projeto não apaga as tarefas: elas ficam sem projeto.
+- **Board por espaço:** colunas **A fazer**, **Fazendo** e **Concluído** com os mesmos itens do backlog; os cards mostram tipo, sprint, tags, prioridade, projeto e prazo (atrasados em destaque). Adicione itens pelo mesmo formulário do backlog, mova entre colunas com botões (funciona bem no celular), edite pelo backlog e exclua. Excluir um projeto não apaga os itens: eles ficam sem projeto.
 - **Estudos por área:** trilhas vinculadas ao espaço selecionado, com área/categoria e itens em três estados — **A fazer**, **Estudando** e **Concluído** — com barra de progresso por trilha.
 - **Snippets:** biblioteca por espaço com título, linguagem, código e anotação; busca por título, linguagem ou código e botão para copiar.
 - **PWA:** manifesto, ícones e service worker básico para instalação e cache do app shell. Publicado com HTTPS (Netlify), pode ser instalado no Android e no PC.
@@ -35,7 +36,9 @@ A ideia é reunir, em um só lugar, espaços personalizáveis para qualquer áre
 
 1. No painel do projeto, abra **SQL Editor** e clique em **New query**.
 2. Abra o arquivo [`supabase/schema.sql`](supabase/schema.sql) deste repositório, copie o conteúdo inteiro, cole no editor e clique em **Run**.
-3. Deve aparecer uma mensagem de sucesso. O script cria as tabelas `spaces`, `projects`, `tasks`, `study_plans`, `study_items` e `snippets`, com índices e Row Level Security para cada usuário só acessar os próprios dados. Ele pode ser rodado de novo sem quebrar nada.
+3. Deve aparecer uma mensagem de sucesso. O script cria as tabelas `spaces`, `projects`, `tasks`, `study_plans`, `study_items` e `snippets` (já com as colunas da Sprint 2: tipo, tags e sprint dos itens), com índices e Row Level Security para cada usuário só acessar os próprios dados. Ele pode ser rodado de novo sem quebrar nada.
+
+> **Atualizando da Sprint 1 para a Sprint 2:** quem já tinha o banco criado não precisa recriar nada. Antes de publicar/testar a versão 0.3.0, rode o arquivo [`supabase/sprint-2.sql`](supabase/sprint-2.sql) no **SQL Editor** do Supabase (cole o conteúdo inteiro e clique em **Run**). Ele só adiciona as colunas `item_type`, `tags` e `sprint_week` à tabela `tasks`, com padrões para os itens existentes, sem apagar nenhum dado, e pode ser rodado mais de uma vez. Se a versão nova for publicada antes desse passo, o app continua abrindo e salvando os itens como antes, mas tipo, tags e sprint só passam a persistir depois que o script for rodado.
 
 ### 3. Ajustar o login por e-mail
 
@@ -139,7 +142,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - ✅ **Sprint 0 — Fundação:** Next.js/TypeScript, identidade DY, espaços personalizáveis, dashboard, board, planos de estudo, dados locais e base PWA.
 - ✅ **Sprint 0.1 — Paridade e início vazio:** abas Visão geral, Projetos, Board, Estudos e Snippets, projetos e laboratórios, trilhas por área, snippets com busca e cópia, e sistema começando totalmente vazio, sem espaços predefinidos.
 - ✅ **Sprint 1 — Conta, nuvem e instalação:** login por e-mail e senha, banco Postgres no Supabase com Row Level Security, importação dos dados locais, publicação em HTTPS na Netlify e instalação PWA com sincronização entre PC e celular.
-- **Sprint 2 — Núcleo estilo Azure DevOps:** backlog em lista, sprints pessoais semanais, tipos de item (tarefa, meta, ideia, estudo, bug), tags, prioridades, prazos, busca, filtros e modelos prontos de espaço.
+- ✅ **Sprint 2 — Núcleo estilo Azure DevOps:** backlog em lista com busca e filtros (status, tipo, prioridade, tag e sprint), sprints pessoais semanais, tipos de item (tarefa, bug, ideia, meta, estudo e pessoal), tags, prioridades, prazos, edição completa do item e indicadores de sprint atual e atrasados na visão geral. Sem modelos prontos de espaço, por decisão de produto: o sistema continua começando vazio. Bancos da Sprint 1 precisam rodar `supabase/sprint-2.sql` uma vez (veja a seção de publicação).
 - **Sprint 3 — Planos de estudo avançados:** trilhas com materiais por link, meta semanal, registro de sessões, revisões programadas e gráficos de progresso.
 - **Sprint 4 — Wiki, notas e snippets:** páginas de notas por espaço em Markdown, biblioteca de snippets e comandos, links e anexos organizados e busca global.
 - **Sprint 5 — Dashboard personalizável e automações:** widgets configuráveis, tarefas recorrentes, lembretes e notificações do PWA, gráficos de evolução e integração com o GitHub.

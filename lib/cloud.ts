@@ -1,4 +1,9 @@
 import { supabase } from "./supabase";
+import {
+  isTaskItemType,
+  normalizeSprintWeek,
+  normalizeTags,
+} from "./work-items";
 import type {
   AppState,
   Project,
@@ -9,6 +14,7 @@ import type {
   StudyItemStatus,
   StudyPlan,
   Task,
+  TaskItemType,
   TaskStatus,
 } from "./types";
 
@@ -54,6 +60,11 @@ interface TaskRow {
   space_id: string;
   project_id: string | null;
   title: string;
+  // Colunas da Sprint 2: opcionais na leitura para o app continuar abrindo
+  // mesmo se supabase/sprint-2.sql ainda não tiver sido rodado no banco.
+  item_type?: TaskItemType | null;
+  tags?: string[] | null;
+  sprint_week?: string | null;
   priority: Task["priority"];
   due_date: string | null;
   status: TaskStatus;
@@ -122,6 +133,9 @@ function taskFromRow(row: TaskRow): Task {
     spaceId: row.space_id,
     projectId: row.project_id ?? "",
     title: row.title,
+    itemType: isTaskItemType(row.item_type) ? row.item_type : "tarefa",
+    tags: normalizeTags(row.tags),
+    sprintWeek: normalizeSprintWeek(row.sprint_week),
     priority: row.priority,
     dueDate: row.due_date ?? "",
     status: row.status,
@@ -179,6 +193,9 @@ function taskToRow(userId: string, task: Task) {
     space_id: task.spaceId,
     project_id: task.projectId || null,
     title: task.title,
+    item_type: task.itemType,
+    tags: task.tags,
+    sprint_week: task.sprintWeek,
     priority: task.priority,
     due_date: task.dueDate || null,
     status: task.status,
@@ -240,6 +257,34 @@ function check(error: { message: string } | null, action: string) {
   if (error) {
     throw new Error(`Não foi possível ${action}. Detalhe: ${error.message}`);
   }
+}
+
+/**
+ * Compatibilidade com banco ainda sem as colunas da Sprint 2.
+ *
+ * A ordem certa é rodar supabase/sprint-2.sql ANTES de publicar esta
+ * versão. Se isso não acontecer, a leitura continua funcionando (select *
+ * simplesmente não traz as colunas novas) e a escrita abaixo tenta de
+ * novo sem os campos novos, para o item não se perder: ele salva como
+ * antes, só tipo/tags/sprint não persistem até o script ser rodado.
+ */
+function isMissingSprint2Column(error: { message: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("item_type") ||
+    message.includes("sprint_week") ||
+    (message.includes("tags") && message.includes("column")) ||
+    message.includes("schema cache")
+  );
+}
+
+function taskRowWithoutSprint2(userId: string, task: Task) {
+  const row = taskToRow(userId, task) as Record<string, unknown>;
+  delete row.item_type;
+  delete row.tags;
+  delete row.sprint_week;
+  return row;
 }
 
 /** Carrega todos os dados do usuário logado e monta o estado do app. */
@@ -346,10 +391,48 @@ export async function deleteProject(projectId: string) {
 }
 
 export async function insertTask(userId: string, task: Task) {
-  const { error } = await client()
-    .from("tasks")
-    .insert(taskToRow(userId, task));
+  const db = client();
+  const { error } = await db.from("tasks").insert(taskToRow(userId, task));
+  if (isMissingSprint2Column(error)) {
+    console.warn(
+      "Banco sem as colunas da Sprint 2: rode supabase/sprint-2.sql no SQL Editor do Supabase para tipo, tags e sprint serem salvos.",
+    );
+    const retry = await db
+      .from("tasks")
+      .insert(taskRowWithoutSprint2(userId, task));
+    check(retry.error, "salvar a tarefa na nuvem");
+    return;
+  }
   check(error, "salvar a tarefa na nuvem");
+}
+
+/** Atualiza todos os campos editáveis de um item (edição pelo backlog). */
+export async function updateTask(task: Task) {
+  const db = client();
+  const fields = {
+    project_id: task.projectId || null,
+    title: task.title,
+    item_type: task.itemType,
+    tags: task.tags,
+    sprint_week: task.sprintWeek,
+    priority: task.priority,
+    due_date: task.dueDate || null,
+    status: task.status,
+  };
+  const { error } = await db.from("tasks").update(fields).eq("id", task.id);
+  if (isMissingSprint2Column(error)) {
+    console.warn(
+      "Banco sem as colunas da Sprint 2: rode supabase/sprint-2.sql no SQL Editor do Supabase para tipo, tags e sprint serem salvos.",
+    );
+    const legacy = { ...fields } as Record<string, unknown>;
+    delete legacy.item_type;
+    delete legacy.tags;
+    delete legacy.sprint_week;
+    const retry = await db.from("tasks").update(legacy).eq("id", task.id);
+    check(retry.error, "atualizar o item na nuvem");
+    return;
+  }
+  check(error, "atualizar o item na nuvem");
 }
 
 export async function updateTaskStatus(taskId: string, status: TaskStatus) {
@@ -504,7 +587,19 @@ export async function importLocalState(userId: string, local: AppState) {
     );
   if (tasks.length > 0) {
     const { error } = await db.from("tasks").insert(tasks);
-    check(error, "importar as tarefas");
+    if (isMissingSprint2Column(error)) {
+      const legacyTasks = tasks.map((row) => {
+        const copy = { ...row } as Record<string, unknown>;
+        delete copy.item_type;
+        delete copy.tags;
+        delete copy.sprint_week;
+        return copy;
+      });
+      const retry = await db.from("tasks").insert(legacyTasks);
+      check(retry.error, "importar as tarefas");
+    } else {
+      check(error, "importar as tarefas");
+    }
   }
 
   const snippets = local.snippets
