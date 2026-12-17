@@ -60,7 +60,8 @@ Assim, ao criar a conta no app, a pessoa já entra direto. Se preferir manter a 
 4. Antes de publicar, cadastre as duas variáveis de ambiente com os valores copiados do Supabase (na tela de importação, em **Add environment variables**, ou depois em **Site configuration > Environment variables**):
    - `NEXT_PUBLIC_SUPABASE_URL` = Project URL
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = Publishable key
-5. Clique em **Deploy site** e aguarde. No fim, a Netlify mostra o endereço público do app (algo como `https://dy-tech-space.netlify.app`). Se quiser, troque o nome do site em **Site configuration > General > Site details > Change site name**.
+5. Clique em **Deploy site** e aguarde. No fim, a Netlify mostra o endereço do app (algo como `https://dy-tech-space.netlify.app`). Se quiser, troque o nome do site em **Site configuration > General > Site details > Change site name**.
+6. Projetos novos na Netlify podem nascer **privados**, acessíveis só para quem está logado na conta da Netlify. Para o app abrir para qualquer visitante (a tela de login do próprio app é quem protege os dados), torne o projeto público em **Project configuration > General > Visitor access > Project visibility**, escolhendo **Public** para os deploys de produção e salvando.
 
 A partir daí, cada `git push` na branch principal publica uma nova versão automaticamente.
 
