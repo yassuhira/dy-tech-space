@@ -2617,26 +2617,75 @@ textarea::placeholder {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 8px 10px 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: rgb(13 22 38 / 65%);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.customizer-list li:hover {
+  border-color: #33507c;
+  background: rgb(17 30 52 / 75%);
 }
 
 .customizer-list label,
 .customizer-metrics label {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   cursor: pointer;
+  font-weight: 700;
 }
 
-.customizer-list input[type="checkbox"],
-.customizer-metrics input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+.customizer-list label {
+  flex: 1;
+  min-height: 40px;
+}
+
+/* Interruptor no padrão visual do app, sem a caixinha padrão do navegador. */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
   min-height: 0;
-  accent-color: var(--accent-strong);
+  margin: 0;
+  padding: 0;
+  border: 1px solid #33507c;
+  border-radius: 999px;
+  background: #0d1626;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #7f92af;
+  transition: transform 180ms ease, background 180ms ease;
+}
+
+input[type="checkbox"]:checked {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+}
+
+input[type="checkbox"]:checked::after {
+  transform: translateX(20px);
+  background: #fff;
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .customizer-move {
@@ -2645,12 +2694,50 @@ textarea::placeholder {
 }
 
 .customizer-move .secondary-button {
-  min-height: 36px;
-  padding: 4px 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 1.05rem;
+  line-height: 1;
+  transition: border-color 160ms ease, background 160ms ease,
+    transform 120ms ease, color 160ms ease;
+}
+
+.customizer-move .secondary-button:hover:not(:disabled) {
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+
+.customizer-move .secondary-button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.customizer-move .secondary-button:disabled {
+  opacity: 0.32;
 }
 
 .customizer-metrics {
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.customizer-metrics label {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgb(13 22 38 / 65%);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.customizer-metrics label:hover {
+  border-color: #33507c;
+  background: rgb(17 30 52 / 75%);
+}
+
+.customizer-metrics label:has(input:checked) {
+  border-color: rgb(56 189 248 / 55%);
 }
 
 .reminder-note {
