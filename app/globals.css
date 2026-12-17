@@ -2558,3 +2558,251 @@ textarea::placeholder {
     padding: 14px;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Sprint 5: dashboard personalizável, lembretes, gráficos e GitHub    */
+/* ------------------------------------------------------------------ */
+
+.cloud-banner-info {
+  border-color: rgb(52 211 153 / 45%);
+  background: rgb(6 40 32 / 55%);
+}
+
+.chip-recurrence {
+  border-color: rgb(167 139 250 / 55%);
+  color: #c4b5fd;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.chip-github {
+  border-color: rgb(238 244 255 / 40%);
+  color: var(--text);
+}
+
+.dashboard-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+}
+
+.dashboard-widgets {
+  display: grid;
+  gap: 18px;
+}
+
+.dashboard-widgets .shortcut-row {
+  margin: 0;
+}
+
+.dashboard-customizer {
+  margin-bottom: 18px;
+}
+
+.dashboard-customizer h3 {
+  margin: 18px 0 10px;
+}
+
+.customizer-list,
+.customizer-metrics {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customizer-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgb(13 22 38 / 65%);
+}
+
+.customizer-list label,
+.customizer-metrics label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.customizer-list input[type="checkbox"],
+.customizer-metrics input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: var(--accent-strong);
+}
+
+.customizer-move {
+  display: flex;
+  gap: 6px;
+}
+
+.customizer-move .secondary-button {
+  min-height: 36px;
+  padding: 4px 12px;
+}
+
+.customizer-metrics {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+
+.reminder-note {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.reminder-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgb(13 22 38 / 65%);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.reminder-list button:hover {
+  border-color: #3d5a84;
+  background: var(--panel-strong);
+}
+
+.reminder-list small {
+  color: var(--muted);
+}
+
+.dashboard-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.dashboard-charts h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.status-distribution {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status-distribution li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-distribution .progress-track {
+  margin: 0;
+}
+
+.status-distribution strong {
+  text-align: right;
+}
+
+.github-card {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgb(13 22 38 / 65%);
+}
+
+.github-card-compact {
+  margin-top: 6px;
+}
+
+.github-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.github-card-head a {
+  color: var(--accent);
+  font-weight: 800;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.github-card-head a:hover {
+  text-decoration: underline;
+}
+
+.github-card-description {
+  margin: 10px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.github-card-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.github-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.github-widget-list {
+  display: grid;
+  gap: 16px;
+}
+
+.github-widget-project {
+  margin: 0;
+  font-weight: 800;
+}
+
+@media (max-width: 860px) {
+  .dashboard-charts {
+    grid-template-columns: 1fr;
+  }
+
+  .customizer-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .customizer-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-toolbar .secondary-button {
+    width: 100%;
+  }
+}

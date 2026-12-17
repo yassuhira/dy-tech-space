@@ -79,6 +79,8 @@ create table if not exists public.projects (
 -- (on delete set null), sem apagar o item.
 -- Sprint 2: item_type (tipo do item), tags (lista livre) e sprint_week
 -- (segunda-feira da semana da sprint; null = backlog sem sprint).
+-- Sprint 5: recurrence (nenhuma/diaria/semanal/mensal) e completed_at
+-- (quando foi concluído; null = aberto).
 -- ---------------------------------------------------------------------
 create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
@@ -102,6 +104,9 @@ create table if not exists public.tasks (
   due_date date,
   status text not null default 'todo'
     check (status in ('todo', 'doing', 'done')),
+  recurrence text not null default 'nenhuma'
+    check (recurrence in ('nenhuma', 'diaria', 'semanal', 'mensal')),
+  completed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -146,6 +151,28 @@ begin
         sprint_week is null
         or extract(isodow from sprint_week) = 1
       );
+  end if;
+end
+$$;
+
+-- Bancos criados antes da Sprint 5: o mesmo ajuste de
+-- supabase/sprint-5.sql para as colunas novas de tasks.
+alter table public.tasks
+  add column if not exists recurrence text not null default 'nenhuma';
+alter table public.tasks
+  add column if not exists completed_at timestamptz;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'tasks_recurrence_check'
+      and conrelid = 'public.tasks'::regclass
+  ) then
+    alter table public.tasks
+      add constraint tasks_recurrence_check
+      check (recurrence in ('nenhuma', 'diaria', 'semanal', 'mensal'));
   end if;
 end
 $$;
@@ -313,6 +340,19 @@ alter table public.snippets
   add column if not exists tags text[] not null default '{}';
 
 -- ---------------------------------------------------------------------
+-- user_preferences: preferências da conta, uma linha por pessoa
+-- (Sprint 5). dashboard guarda a ordem e a visibilidade dos widgets
+-- da Visão geral em JSON.
+-- ---------------------------------------------------------------------
+create table if not exists public.user_preferences (
+  user_id uuid primary key
+    references auth.users (id) on delete cascade,
+  dashboard jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
 -- Índices: aceleram as consultas mais comuns (por dono e por espaço).
 -- ---------------------------------------------------------------------
 create index if not exists spaces_user_id_idx
@@ -363,6 +403,8 @@ create index if not exists notes_space_id_idx
   on public.notes (space_id);
 create index if not exists notes_tags_idx
   on public.notes using gin (tags);
+create index if not exists tasks_completed_at_idx
+  on public.tasks (completed_at);
 
 -- ---------------------------------------------------------------------
 -- Triggers de updated_at em todas as tabelas.
@@ -407,6 +449,12 @@ create trigger notes_set_updated_at
   before update on public.notes
   for each row execute function public.set_updated_at();
 
+drop trigger if exists user_preferences_set_updated_at
+  on public.user_preferences;
+create trigger user_preferences_set_updated_at
+  before update on public.user_preferences
+  for each row execute function public.set_updated_at();
+
 -- =====================================================================
 -- Row Level Security (RLS)
 -- =====================================================================
@@ -428,6 +476,7 @@ alter table public.study_items enable row level security;
 alter table public.study_sessions enable row level security;
 alter table public.snippets enable row level security;
 alter table public.notes enable row level security;
+alter table public.user_preferences enable row level security;
 
 -- spaces ---------------------------------------------------------------
 drop policy if exists "spaces_select_own" on public.spaces;
@@ -726,5 +775,31 @@ create policy "notes_update_own" on public.notes
 
 drop policy if exists "notes_delete_own" on public.notes;
 create policy "notes_delete_own" on public.notes
+  for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- user_preferences -----------------------------------------------------
+drop policy if exists "user_preferences_select_own"
+  on public.user_preferences;
+create policy "user_preferences_select_own" on public.user_preferences
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "user_preferences_insert_own"
+  on public.user_preferences;
+create policy "user_preferences_insert_own" on public.user_preferences
+  for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "user_preferences_update_own"
+  on public.user_preferences;
+create policy "user_preferences_update_own" on public.user_preferences
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "user_preferences_delete_own"
+  on public.user_preferences;
+create policy "user_preferences_delete_own" on public.user_preferences
   for delete to authenticated
   using (auth.uid() = user_id);

@@ -1,9 +1,11 @@
 import { supabase } from "./supabase";
 import {
   isTaskItemType,
+  isTaskRecurrence,
   normalizeSprintWeek,
   normalizeTags,
 } from "./work-items";
+import { normalizeDashboardPrefs } from "./dashboard";
 import {
   normalizeDateISO,
   normalizeMaterialUrl,
@@ -12,6 +14,7 @@ import {
 } from "./study";
 import type {
   AppState,
+  DashboardPrefs,
   Note,
   Project,
   ProjectStatus,
@@ -73,6 +76,9 @@ interface TaskRow {
   item_type?: TaskItemType | null;
   tags?: string[] | null;
   sprint_week?: string | null;
+  // Colunas da Sprint 5: opcionais na leitura, como as da Sprint 2.
+  recurrence?: string | null;
+  completed_at?: string | null;
   priority: Task["priority"];
   due_date: string | null;
   status: TaskStatus;
@@ -175,6 +181,8 @@ function taskFromRow(row: TaskRow): Task {
     itemType: isTaskItemType(row.item_type) ? row.item_type : "tarefa",
     tags: normalizeTags(row.tags),
     sprintWeek: normalizeSprintWeek(row.sprint_week),
+    recurrence: isTaskRecurrence(row.recurrence) ? row.recurrence : "nenhuma",
+    completedAt: row.completed_at ?? null,
     priority: row.priority,
     dueDate: row.due_date ?? "",
     status: row.status,
@@ -262,6 +270,8 @@ function taskToRow(userId: string, task: Task) {
     item_type: task.itemType,
     tags: task.tags,
     sprint_week: task.sprintWeek,
+    recurrence: task.recurrence,
+    completed_at: task.completedAt,
     priority: task.priority,
     due_date: task.dueDate || null,
     status: task.status,
@@ -382,7 +392,34 @@ function taskRowWithoutSprint2(userId: string, task: Task) {
   delete row.item_type;
   delete row.tags;
   delete row.sprint_week;
+  delete row.recurrence;
+  delete row.completed_at;
   return row;
+}
+
+/**
+ * Compatibilidade com banco ainda sem a Sprint 5 (colunas recurrence e
+ * completed_at em tasks e a tabela user_preferences). A ordem certa é
+ * rodar supabase/sprint-5.sql ANTES de publicar esta versão. Sem o
+ * script, o app abre normalmente, o item salva como antes (só a
+ * recorrência e a data de conclusão não persistem) e a preferência do
+ * dashboard fica valendo só na tela até o script ser rodado.
+ */
+function isMissingSprint5(error: { message: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("recurrence") ||
+    message.includes("completed_at") ||
+    message.includes("user_preferences") ||
+    message.includes("schema cache")
+  );
+}
+
+function warnMissingSprint5() {
+  console.warn(
+    "Banco sem a Sprint 5: rode supabase/sprint-5.sql no SQL Editor do Supabase para recorrência, data de conclusão e preferências do dashboard serem salvas.",
+  );
 }
 
 /**
@@ -464,8 +501,17 @@ export async function fetchCloudState(
   preferredSpaceId = "",
 ): Promise<AppState> {
   const db = client();
-  const [spaces, projects, tasks, plans, items, sessions, snippets, notes] =
-    await Promise.all([
+  const [
+    spaces,
+    projects,
+    tasks,
+    plans,
+    items,
+    sessions,
+    snippets,
+    notes,
+    preferences,
+  ] = await Promise.all([
       db.from("spaces").select("*").order("created_at", { ascending: true }),
       db
         .from("projects")
@@ -495,6 +541,7 @@ export async function fetchCloudState(
         .select("*")
         .order("pinned", { ascending: false })
         .order("updated_at", { ascending: false }),
+      db.from("user_preferences").select("dashboard").maybeSingle(),
     ]);
 
   check(spaces.error, "carregar os espaços");
@@ -510,6 +557,10 @@ export async function fetchCloudState(
   // Sem a tabela da Sprint 4, notas simplesmente vêm vazias.
   if (notes.error && !isMissingNotesTable(notes.error)) {
     check(notes.error, "carregar as notas");
+  }
+  // Sem a tabela da Sprint 5, o dashboard usa o layout padrão.
+  if (preferences.error && !isMissingSprint5(preferences.error)) {
+    check(preferences.error, "carregar as preferências do dashboard");
   }
 
   const itemsByPlan = new Map<string, StudyItem[]>();
@@ -556,6 +607,9 @@ export async function fetchCloudState(
       ? []
       : ((notes.data ?? []) as NoteRow[]).map(noteFromRow),
     selectedSpaceId,
+    dashboardPrefs: normalizeDashboardPrefs(
+      preferences.error ? null : preferences.data?.dashboard,
+    ),
   };
 }
 
@@ -605,10 +659,8 @@ export async function deleteProject(projectId: string) {
 export async function insertTask(userId: string, task: Task) {
   const db = client();
   const { error } = await db.from("tasks").insert(taskToRow(userId, task));
-  if (isMissingSprint2Column(error)) {
-    console.warn(
-      "Banco sem as colunas da Sprint 2: rode supabase/sprint-2.sql no SQL Editor do Supabase para tipo, tags e sprint serem salvos.",
-    );
+  if (isMissingSprint2Column(error) || isMissingSprint5(error)) {
+    warnMissingSprint5();
     const retry = await db
       .from("tasks")
       .insert(taskRowWithoutSprint2(userId, task));
@@ -627,19 +679,21 @@ export async function updateTask(task: Task) {
     item_type: task.itemType,
     tags: task.tags,
     sprint_week: task.sprintWeek,
+    recurrence: task.recurrence,
+    completed_at: task.completedAt,
     priority: task.priority,
     due_date: task.dueDate || null,
     status: task.status,
   };
   const { error } = await db.from("tasks").update(fields).eq("id", task.id);
-  if (isMissingSprint2Column(error)) {
-    console.warn(
-      "Banco sem as colunas da Sprint 2: rode supabase/sprint-2.sql no SQL Editor do Supabase para tipo, tags e sprint serem salvos.",
-    );
+  if (isMissingSprint2Column(error) || isMissingSprint5(error)) {
+    warnMissingSprint5();
     const legacy = { ...fields } as Record<string, unknown>;
     delete legacy.item_type;
     delete legacy.tags;
     delete legacy.sprint_week;
+    delete legacy.recurrence;
+    delete legacy.completed_at;
     const retry = await db.from("tasks").update(legacy).eq("id", task.id);
     check(retry.error, "atualizar o item na nuvem");
     return;
@@ -647,12 +701,48 @@ export async function updateTask(task: Task) {
   check(error, "atualizar o item na nuvem");
 }
 
-export async function updateTaskStatus(taskId: string, status: TaskStatus) {
-  const { error } = await client()
+export async function updateTaskStatus(
+  taskId: string,
+  status: TaskStatus,
+  completedAt: string | null = null,
+) {
+  const db = client();
+  const { error } = await db
     .from("tasks")
-    .update({ status })
+    .update({ status, completed_at: completedAt })
     .eq("id", taskId);
+  if (isMissingSprint5(error)) {
+    warnMissingSprint5();
+    const retry = await db
+      .from("tasks")
+      .update({ status })
+      .eq("id", taskId);
+    check(retry.error, "mover a tarefa no board");
+    return;
+  }
   check(error, "mover a tarefa no board");
+}
+
+/**
+ * Salva as preferências do dashboard da conta (uma linha por usuário).
+ * Sem a tabela da Sprint 5, apenas avisa no console: a escolha vale na
+ * tela, mas não sincroniza até supabase/sprint-5.sql ser rodado.
+ */
+export async function saveDashboardPrefs(
+  userId: string,
+  prefs: DashboardPrefs,
+) {
+  const { error } = await client()
+    .from("user_preferences")
+    .upsert(
+      { user_id: userId, dashboard: prefs },
+      { onConflict: "user_id" },
+    );
+  if (isMissingSprint5(error)) {
+    warnMissingSprint5();
+    return;
+  }
+  check(error, "salvar as preferências do dashboard");
 }
 
 export async function deleteTask(taskId: string) {
@@ -999,12 +1089,15 @@ export async function importLocalState(userId: string, local: AppState) {
     );
   if (tasks.length > 0) {
     const { error } = await db.from("tasks").insert(tasks);
-    if (isMissingSprint2Column(error)) {
+    if (isMissingSprint2Column(error) || isMissingSprint5(error)) {
+      warnMissingSprint5();
       const legacyTasks = tasks.map((row) => {
         const copy = { ...row } as Record<string, unknown>;
         delete copy.item_type;
         delete copy.tags;
         delete copy.sprint_week;
+        delete copy.recurrence;
+        delete copy.completed_at;
         return copy;
       });
       const retry = await db.from("tasks").insert(legacyTasks);
@@ -1054,4 +1147,7 @@ export async function importLocalState(userId: string, local: AppState) {
       check(error, "importar as notas");
     }
   }
+
+  // Preferência do dashboard escolhida no modo local acompanha a conta.
+  await saveDashboardPrefs(userId, normalizeDashboardPrefs(local.dashboardPrefs));
 }

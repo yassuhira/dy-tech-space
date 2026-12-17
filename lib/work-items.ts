@@ -1,4 +1,4 @@
-import type { Task, TaskItemType } from "./types";
+import type { Task, TaskItemType, TaskRecurrence } from "./types";
 
 /**
  * Regras dos itens de trabalho do backlog/board (Sprint 2).
@@ -153,4 +153,112 @@ export function normalizeTags(value: unknown): string[] {
   return parseTags(
     value.filter((tag) => typeof tag === "string").join(","),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Recorrência de itens (Sprint 5)                                     */
+/*                                                                     */
+/* Item recorrente, ao ser concluído, gera automaticamente a próxima */
+/* ocorrência: mesmo título, tipo, tags, projeto, prioridade e        */
+/* recorrência, status "A fazer" e prazo avançado pelo período. A     */
+/* geração acontece só na transição de não concluído para concluído, */
+/* então alternar o status de um item já concluído não duplica nada. */
+/* ------------------------------------------------------------------ */
+
+export const TASK_RECURRENCES: TaskRecurrence[] = [
+  "nenhuma",
+  "diaria",
+  "semanal",
+  "mensal",
+];
+
+export function isTaskRecurrence(value: unknown): value is TaskRecurrence {
+  return (
+    typeof value === "string" &&
+    (TASK_RECURRENCES as string[]).includes(value)
+  );
+}
+
+function parseISODate(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+/** Avança uma data AAAA-MM-DD por um período da recorrência. */
+export function advanceRecurrenceDate(
+  recurrence: TaskRecurrence,
+  fromISO: string,
+): string {
+  const date = parseISODate(fromISO) ?? new Date();
+  if (recurrence === "diaria") {
+    date.setDate(date.getDate() + 1);
+  } else if (recurrence === "semanal") {
+    date.setDate(date.getDate() + 7);
+  } else if (recurrence === "mensal") {
+    // Mesmo dia do mês seguinte, com trava no último dia quando o mês
+    // é mais curto (31/01 -> 28/02, sem pular para março).
+    const day = date.getDate();
+    date.setDate(1);
+    date.setMonth(date.getMonth() + 1);
+    const lastDay = new Date(
+      date.getFullYear(),
+      date.getMonth() + 1,
+      0,
+    ).getDate();
+    date.setDate(Math.min(day, lastDay));
+  }
+  return toISODate(date);
+}
+
+/**
+ * Prazo da próxima ocorrência: avança pelo período a partir do prazo
+ * atual (ou de hoje, se o item não tinha prazo). Se o item estava
+ * muito atrasado, avança de novo até cair em hoje ou no futuro, para
+ * a ocorrência nova não nascer já vencida.
+ */
+export function nextOccurrenceDueDate(
+  task: Pick<Task, "recurrence" | "dueDate">,
+  today: string = todayISO(),
+): string {
+  if (task.recurrence === "nenhuma") return task.dueDate;
+  let next = advanceRecurrenceDate(task.recurrence, task.dueDate || today);
+  // Trava de segurança: no máximo ~5 anos de avanços diários.
+  for (let guard = 0; next < today && guard < 2000; guard += 1) {
+    next = advanceRecurrenceDate(task.recurrence, next);
+  }
+  return next;
+}
+
+/**
+ * Monta a próxima ocorrência de um item recorrente recém-concluído,
+ * ou null quando o item não é recorrente. A sprint acompanha a semana
+ * do novo prazo quando o item tinha sprint; sem sprint, continua no
+ * backlog. Quem chama fornece o id novo e o instante de criação.
+ */
+export function buildNextOccurrence(
+  task: Task,
+  newId: string,
+  createdAt: string,
+  today: string = todayISO(),
+): Task | null {
+  if (task.recurrence === "nenhuma") return null;
+  const dueDate = nextOccurrenceDueDate(task, today);
+  return {
+    ...task,
+    id: newId,
+    status: "todo",
+    dueDate,
+    sprintWeek: task.sprintWeek ? normalizeSprintWeek(dueDate) : null,
+    completedAt: null,
+    createdAt,
+  };
 }

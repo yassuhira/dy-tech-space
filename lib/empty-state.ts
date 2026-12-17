@@ -1,3 +1,4 @@
+import { DEFAULT_DASHBOARD_PREFS } from "./dashboard";
 import type { AppState } from "./types";
 
 /**
@@ -14,4 +15,8 @@ export const emptyState: AppState = {
   snippets: [],
   notes: [],
   selectedSpaceId: "",
+  dashboardPrefs: {
+    order: [...DEFAULT_DASHBOARD_PREFS.order],
+    hidden: [],
+  },
 };

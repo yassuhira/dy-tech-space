@@ -1,13 +1,16 @@
 "use client";
 
-import { FormEvent, Fragment, ReactNode, useEffect, useMemo, useState } from "react";
+import { FormEvent, Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import AuthPanel from "@/components/AuthPanel";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
 import { isCloudConfigured, supabase } from "@/lib/supabase";
 import {
   TASK_ITEM_TYPES,
+  TASK_RECURRENCES,
+  buildNextOccurrence,
   carryOverOpenTasks,
+  isTaskRecurrence,
   currentSprintWeek,
   isTaskItemType,
   nextSprintWeek,
@@ -16,6 +19,7 @@ import {
   parseTags,
   sprintLabel,
   sprintRelativeLabel,
+  toISODate,
   todayISO,
 } from "@/lib/work-items";
 import {
@@ -37,6 +41,18 @@ import {
   type InlineToken,
 } from "@/lib/markdown";
 import { matchesSearch, normalizeSearchText } from "@/lib/search";
+import {
+  DASHBOARD_METRICS,
+  DASHBOARD_WIDGETS,
+  DEFAULT_DASHBOARD_PREFS,
+  normalizeDashboardPrefs,
+} from "@/lib/dashboard";
+import {
+  fetchGithubRepo,
+  parseGithubRepo,
+  type GithubRepoInfo,
+  type GithubRepoRef,
+} from "@/lib/github";
 import type {
   AppState,
   Note,
@@ -49,8 +65,11 @@ import type {
   StudyPlan,
   StudySession,
   Task,
+  DashboardPrefs,
+  DashboardWidgetId,
   TaskItemType,
   TaskPriority,
+  TaskRecurrence,
   TaskStatus,
 } from "@/lib/types";
 
@@ -74,6 +93,12 @@ const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   todo: "A fazer",
   doing: "Fazendo",
   done: "Concluído",
+};
+const RECURRENCE_LABEL: Record<TaskRecurrence, string> = {
+  nenhuma: "Não repete",
+  diaria: "Repete todo dia",
+  semanal: "Repete toda semana",
+  mensal: "Repete todo mês",
 };
 const PRIORITY_LABEL: Record<TaskPriority, string> = {
   baixa: "Baixa",
@@ -129,6 +154,7 @@ function uid() {
 }
 
 const IMPORTED_KEY_PREFIX = "dy-tech-space-imported-";
+const REMINDER_NOTIFIED_KEY = "dy-tech-space-lembrete-notificado-em";
 
 function formatDueDate(value: string) {
   if (!value) return "";
@@ -235,6 +261,11 @@ function normalizeState(raw: unknown): AppState | null {
         itemType: isTaskItemType(task.itemType) ? task.itemType : "tarefa",
         tags: normalizeTags(task.tags),
         sprintWeek: normalizeSprintWeek(task.sprintWeek),
+        // Sprint 5: itens antigos não repetem e não têm data de conclusão.
+        recurrence: isTaskRecurrence(task.recurrence)
+          ? task.recurrence
+          : "nenhuma",
+        completedAt: asString(task.completedAt) || null,
         priority: (["baixa", "media", "alta"].includes(asString(task.priority))
           ? task.priority
           : "media") as TaskPriority,
@@ -366,7 +397,76 @@ function normalizeState(raw: unknown): AppState | null {
     snippets,
     notes,
     selectedSpaceId,
+    dashboardPrefs: normalizeDashboardPrefs(raw.dashboardPrefs),
   };
+}
+
+
+/**
+ * Cartão de repositório do GitHub (Sprint 5): busca os dados públicos
+ * na API do GitHub, sem token. Repositório privado, inexistente ou sem
+ * rede mostra só o link, com aviso discreto — nunca pede token.
+ */
+function GithubRepoCard({
+  repoRef,
+  compact = false,
+}: {
+  repoRef: GithubRepoRef;
+  compact?: boolean;
+}) {
+  const [info, setInfo] = useState<GithubRepoInfo | null | undefined>(
+    undefined,
+  );
+  const { owner, repo } = repoRef;
+
+  useEffect(() => {
+    let active = true;
+    setInfo(undefined);
+    fetchGithubRepo({ owner, repo, url: repoRef.url }).then((result) => {
+      if (active) setInfo(result);
+    });
+    return () => {
+      active = false;
+    };
+    // repoRef.url deriva de owner/repo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, repo]);
+
+  return (
+    <div className={`github-card${compact ? " github-card-compact" : ""}`}>
+      <div className="github-card-head">
+        <span className="chip chip-github">GitHub</span>
+        <a href={repoRef.url} target="_blank" rel="noreferrer noopener">
+          {owner}/{repo} ↗
+        </a>
+      </div>
+      {info === undefined ? (
+        <p className="github-card-note">Buscando dados públicos do repositório…</p>
+      ) : info === null ? (
+        <p className="github-card-note">
+          Sem dados públicos para mostrar (repositório privado, não
+          encontrado ou sem rede). O link acima continua valendo.
+        </p>
+      ) : (
+        <>
+          {info.description && (
+            <p className="github-card-description">{info.description}</p>
+          )}
+          <p className="github-card-meta">
+            {info.language && <span>{info.language}</span>}
+            <span>★ {info.stars}</span>
+            <span>{info.openIssues} issue(s) aberta(s)</span>
+            {info.pushedAt && (
+              <span>
+                último push em{" "}
+                {formatDueDate(info.pushedAt.slice(0, 10))}
+              </span>
+            )}
+          </p>
+        </>
+      )}
+    </div>
+  );
 }
 
 export default function HomePage() {
@@ -411,7 +511,10 @@ export default function HomePage() {
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskProjectId, setTaskProjectId] = useState("");
   const [taskStatus, setTaskStatus] = useState<TaskStatus>("todo");
+  const [taskRecurrence, setTaskRecurrence] =
+    useState<TaskRecurrence>("nenhuma");
   const [editingTaskId, setEditingTaskId] = useState("");
+  const [recurrenceNotice, setRecurrenceNotice] = useState("");
 
   const [backlogSearch, setBacklogSearch] = useState("");
   const [backlogStatus, setBacklogStatus] = useState<"all" | TaskStatus>("all");
@@ -465,6 +568,11 @@ export default function HomePage() {
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [highlightId, setHighlightId] = useState("");
+  const [customizingDashboard, setCustomizingDashboard] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
+  const reminderNotifiedRef = useRef(false);
 
   // Carrega o estado apenas no cliente, evitando divergência de hidratação.
   // Sem Supabase configurado, lê do navegador (modo local). Com Supabase,
@@ -1065,6 +1173,178 @@ export default function HomePage() {
     [state.tasks],
   );
 
+  // Sprint 5: lembretes do espaço selecionado (prazos vencendo,
+  // revisões pendentes e itens abertos da sprint atual).
+  const reminderDueTasks = spaceTasks
+    .filter(
+      (task) =>
+        task.status !== "done" && task.dueDate && task.dueDate <= today,
+    )
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const reminderTotal =
+    reminderDueTasks.length +
+    pendingReviews.length +
+    currentSprintOpen.length;
+
+  // Sprint 5: gráfico de itens concluídos por dia (últimos 7 dias,
+  // pela data de conclusão) e distribuição por status do espaço.
+  const completedChart = lastSevenDays([]).map((day) => ({
+    ...day,
+    count: spaceTasks.filter(
+      (task) =>
+        task.completedAt &&
+        toISODate(new Date(task.completedAt)) === day.date,
+    ).length,
+  }));
+  const completedChartMax = Math.max(
+    ...completedChart.map((day) => day.count),
+    1,
+  );
+  const statusDistribution = STATUS_ORDER.map((status) => ({
+    status,
+    count: spaceTasks.filter((task) => task.status === status).length,
+  }));
+  const statusDistributionMax = Math.max(
+    ...statusDistribution.map((item) => item.count),
+    1,
+  );
+
+  // Sprint 5: projetos do espaço com link de repositório do GitHub.
+  const githubProjects = spaceProjects
+    .map((project) => ({ project, repoRef: parseGithubRepo(project.link) }))
+    .filter(
+      (item): item is { project: Project; repoRef: GithubRepoRef } =>
+        item.repoRef !== null,
+    );
+
+  // Permissão de notificação atual (só existe no navegador).
+  useEffect(() => {
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setNotificationPermission(Notification.permission);
+    }
+  }, []);
+
+  /**
+   * Lembrete ao abrir o app: se a pessoa autorizou notificações e há
+   * algo vencendo, dispara UM resumo por dia (guardado no navegador).
+   * Não é push com o app fechado — isso exigiria servidor de push.
+   */
+  useEffect(() => {
+    if (!loaded || reminderNotifiedRef.current) return;
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "granted" || reminderTotal === 0) return;
+    let lastNotified = "";
+    try {
+      lastNotified = window.localStorage.getItem(REMINDER_NOTIFIED_KEY) ?? "";
+    } catch {
+      // Sem armazenamento, o ref abaixo ainda evita repetir nesta abertura.
+    }
+    if (lastNotified === today) return;
+    reminderNotifiedRef.current = true;
+    const parts: string[] = [];
+    if (reminderDueTasks.length > 0) {
+      parts.push(`${reminderDueTasks.length} prazo(s) vencendo`);
+    }
+    if (pendingReviews.length > 0) {
+      parts.push(`${pendingReviews.length} revisão(ões) pendente(s)`);
+    }
+    if (currentSprintOpen.length > 0) {
+      parts.push(`${currentSprintOpen.length} item(ns) na sprint atual`);
+    }
+    const body = parts.join(" · ");
+    const markNotified = () => {
+      try {
+        window.localStorage.setItem(REMINDER_NOTIFIED_KEY, today);
+      } catch {
+        // Segue sem guardar; no máximo repete na próxima abertura.
+      }
+    };
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.ready
+        .then((registration) =>
+          registration.showNotification("DY Tech Space — lembretes de hoje", {
+            body,
+            icon: "/icons/icon-192.png",
+            badge: "/icons/icon-192.png",
+            tag: "dy-tech-space-lembretes",
+          }),
+        )
+        .then(markNotified)
+        .catch(() => {
+          try {
+            new Notification("DY Tech Space — lembretes de hoje", { body });
+            markNotified();
+          } catch {
+            // Notificação é um extra: falhar aqui não quebra o app.
+          }
+        });
+    } else {
+      try {
+        new Notification("DY Tech Space — lembretes de hoje", { body });
+        markNotified();
+      } catch {
+        // Idem: sem notificação, o painel de lembretes continua na tela.
+      }
+    }
+  }, [
+    loaded,
+    notificationPermission,
+    reminderTotal,
+    reminderDueTasks.length,
+    pendingReviews.length,
+    currentSprintOpen.length,
+    today,
+  ]);
+
+  async function enableReminders() {
+    if (
+      typeof window === "undefined" ||
+      !("Notification" in (window as unknown as Record<string, unknown>))
+    ) {
+      window.alert(
+        "Este navegador não suporta notificações. O painel de lembretes continua disponível na Visão geral.",
+      );
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+    if (permission === "granted") {
+      // Permite o resumo de hoje ainda nesta abertura.
+      reminderNotifiedRef.current = false;
+      try {
+        window.localStorage.removeItem(REMINDER_NOTIFIED_KEY);
+      } catch {
+        // Sem armazenamento, o efeito decide pelo ref.
+      }
+    }
+  }
+
+  /** Salva a preferência do dashboard no estado e na conta (nuvem). */
+  function updateDashboardPrefs(prefs: DashboardPrefs) {
+    const normalized = normalizeDashboardPrefs(prefs);
+    setState((current) => ({ ...current, dashboardPrefs: normalized }));
+    syncCloud((userId) => cloud.saveDashboardPrefs(userId, normalized));
+  }
+
+  function toggleDashboardHidden(id: string) {
+    const prefs = state.dashboardPrefs;
+    updateDashboardPrefs({
+      order: prefs.order,
+      hidden: prefs.hidden.includes(id)
+        ? prefs.hidden.filter((item) => item !== id)
+        : [...prefs.hidden, id],
+    });
+  }
+
+  function moveDashboardWidget(id: DashboardWidgetId, direction: -1 | 1) {
+    const order = [...state.dashboardPrefs.order];
+    const index = order.indexOf(id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= order.length) return;
+    [order[index], order[target]] = [order[target], order[index]];
+    updateDashboardPrefs({ order, hidden: state.dashboardPrefs.hidden });
+  }
+
   function projectTaskCounts(projectId: string) {
     const linked = state.tasks.filter((task) => task.projectId === projectId);
     return {
@@ -1083,6 +1363,7 @@ export default function HomePage() {
     setTaskDueDate("");
     setTaskProjectId("");
     setTaskStatus("todo");
+    setTaskRecurrence("nenhuma");
     setEditingTaskId("");
   }
 
@@ -1167,6 +1448,7 @@ export default function HomePage() {
         ),
         snippets: current.snippets.filter((snippet) => snippet.spaceId !== spaceId),
         notes: current.notes.filter((note) => note.spaceId !== spaceId),
+        dashboardPrefs: current.dashboardPrefs,
         selectedSpaceId:
           current.selectedSpaceId === spaceId
             ? (spaces[0]?.id ?? "")
@@ -1286,6 +1568,7 @@ export default function HomePage() {
       priority: taskPriority,
       dueDate: taskDueDate,
       status: taskStatus,
+      recurrence: taskRecurrence,
     };
 
     if (editingTaskId) {
@@ -1294,19 +1577,45 @@ export default function HomePage() {
         resetTaskForm();
         return;
       }
-      const updated: Task = { ...existing, ...fields };
+      const updated: Task = {
+        ...existing,
+        ...fields,
+        completedAt:
+          fields.status === "done"
+            ? existing.status === "done"
+              ? existing.completedAt
+              : new Date().toISOString()
+            : null,
+      };
+      // Concluir item recorrente pela edição também gera a próxima
+      // ocorrência — só na transição de não concluído para concluído.
+      const nextOccurrence =
+        existing.status !== "done" && updated.status === "done"
+          ? buildNextOccurrence(updated, uid(), new Date().toISOString())
+          : null;
       setState((current) => ({
         ...current,
-        tasks: current.tasks.map((task) =>
-          task.id === updated.id ? updated : task,
-        ),
+        tasks: [
+          ...(nextOccurrence ? [nextOccurrence] : []),
+          ...current.tasks.map((task) =>
+            task.id === updated.id ? updated : task,
+          ),
+        ],
       }));
       syncCloud(() => cloud.updateTask(updated));
+      if (nextOccurrence) {
+        syncCloud((userId) => cloud.insertTask(userId, nextOccurrence));
+        setRecurrenceNotice(
+          `Item concluído. Próxima ocorrência de "${updated.title}" criada para ${formatDueDate(nextOccurrence.dueDate)}.`,
+        );
+      }
     } else {
       const task: Task = {
         id: uid(),
         spaceId: selectedSpace.id,
         createdAt: new Date().toISOString(),
+        completedAt:
+          fields.status === "done" ? new Date().toISOString() : null,
         ...fields,
       };
       setState((current) => ({ ...current, tasks: [task, ...current.tasks] }));
@@ -1326,30 +1635,54 @@ export default function HomePage() {
     setTaskDueDate(task.dueDate);
     setTaskProjectId(task.projectId);
     setTaskStatus(task.status);
+    setTaskRecurrence(task.recurrence);
     setView("backlog");
   }
 
+  /**
+   * Troca o status de um item (backlog e board). Concluir grava a data
+   * de conclusão e, se o item for recorrente, cria a próxima ocorrência
+   * — apenas na transição de não concluído para concluído, para
+   * alternar o status de um item já concluído não duplicar nada.
+   */
   function changeTaskStatus(task: Task, status: TaskStatus) {
+    const existing = state.tasks.find((item) => item.id === task.id) ?? task;
+    if (existing.status === status) return;
+    const updated: Task = {
+      ...existing,
+      status,
+      completedAt:
+        status === "done" ? new Date().toISOString() : null,
+    };
+    const nextOccurrence =
+      existing.status !== "done" && status === "done"
+        ? buildNextOccurrence(updated, uid(), new Date().toISOString())
+        : null;
     setState((current) => ({
       ...current,
-      tasks: current.tasks.map((item) =>
-        item.id === task.id ? { ...item, status } : item,
-      ),
+      tasks: [
+        ...(nextOccurrence ? [nextOccurrence] : []),
+        ...current.tasks.map((item) =>
+          item.id === updated.id ? updated : item,
+        ),
+      ],
     }));
-    syncCloud(() => cloud.updateTaskStatus(task.id, status));
+    syncCloud(() =>
+      cloud.updateTaskStatus(updated.id, status, updated.completedAt),
+    );
+    if (nextOccurrence) {
+      syncCloud((userId) => cloud.insertTask(userId, nextOccurrence));
+      setRecurrenceNotice(
+        `Item concluído. Próxima ocorrência de "${updated.title}" criada para ${formatDueDate(nextOccurrence.dueDate)}.`,
+      );
+    }
   }
 
   function moveTask(task: Task, direction: -1 | 1) {
     const currentIndex = STATUS_ORDER.indexOf(task.status);
     const nextStatus = STATUS_ORDER[currentIndex + direction];
     if (!nextStatus) return;
-    setState((current) => ({
-      ...current,
-      tasks: current.tasks.map((item) =>
-        item.id === task.id ? { ...item, status: nextStatus } : item,
-      ),
-    }));
-    syncCloud(() => cloud.updateTaskStatus(task.id, nextStatus));
+    changeTaskStatus(task, nextStatus);
   }
 
   function deleteTask(taskId: string) {
@@ -1858,6 +2191,11 @@ export default function HomePage() {
             #{tag}
           </span>
         ))}
+        {task.recurrence !== "nenhuma" && (
+          <span className="chip chip-recurrence">
+            ↻ {RECURRENCE_LABEL[task.recurrence]}
+          </span>
+        )}
       </div>
     );
   }
@@ -1995,6 +2333,21 @@ export default function HomePage() {
             placeholder="Ex.: sql, urgente, casa"
           />
         </label>
+        <label>
+          Recorrência
+          <select
+            value={taskRecurrence}
+            onChange={(event) =>
+              setTaskRecurrence(event.target.value as TaskRecurrence)
+            }
+          >
+            {TASK_RECURRENCES.map((recurrence) => (
+              <option key={recurrence} value={recurrence}>
+                {RECURRENCE_LABEL[recurrence]}
+              </option>
+            ))}
+          </select>
+        </label>
         {editing && (
           <label>
             Status
@@ -2027,6 +2380,611 @@ export default function HomePage() {
           )}
         </div>
       </form>
+    );
+  }
+
+
+  /**
+   * Visão geral personalizável (Sprint 5): seções (widgets) na ordem e
+   * visibilidade escolhidas pela pessoa, com modo Personalizar para
+   * mostrar/ocultar e reordenar com botões subir/descer. Os cartões de
+   * métrica também podem ser ocultados um a um.
+   */
+  function renderDashboard() {
+    const prefs = state.dashboardPrefs;
+    const metricCards: { id: string; node: ReactNode }[] = [
+      {
+        id: "metrica-espacos",
+        node: (
+          <article className="metric-card">
+            <span>Espaços</span>
+            <strong>{state.spaces.length}</strong>
+            <small>Áreas organizadas por você</small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-projetos",
+        node: (
+          <article className="metric-card">
+            <span>Projetos ativos</span>
+            <strong>{activeProjects.length}</strong>
+            <small>
+              {state.projects.length} no total · {labCount} laboratório(s)
+            </small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-abertas",
+        node: (
+          <article className="metric-card">
+            <span>Tarefas abertas</span>
+            <strong>{openTasks.length}</strong>
+            <small>Em todos os espaços</small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-concluidas",
+        node: (
+          <article className="metric-card">
+            <span>Concluídas</span>
+            <strong>{doneTasks.length}</strong>
+            <small>Entregas já finalizadas</small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-sprint",
+        node: (
+          <article className="metric-card">
+            <span>Sprint atual</span>
+            <strong>{currentSprintOpen.length}</strong>
+            <small>
+              {sprintLabel(thisSprintWeek)} neste espaço ·{" "}
+              {currentSprintDone.length} concluído(s)
+            </small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-atrasados",
+        node: (
+          <article className="metric-card">
+            <span>Atrasados</span>
+            <strong>{overdueTasks.length}</strong>
+            <small>Itens abertos com prazo vencido neste espaço</small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-snippets",
+        node: (
+          <article className="metric-card">
+            <span>Snippets</span>
+            <strong>{state.snippets.length}</strong>
+            <small>Comandos e trechos salvos</small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-notas",
+        node: (
+          <article className="metric-card">
+            <span>Notas</span>
+            <strong>{spaceNotes.length}</strong>
+            <small>
+              Neste espaço · {spaceNotes.filter((note) => note.pinned).length}{" "}
+              fixada(s)
+              {spaceNotes[0] ? ` · última: ${spaceNotes[0].title}` : ""}
+            </small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-estudo",
+        node: (
+          <article className="metric-card">
+            <span>Estudo na semana</span>
+            <strong>{formatMinutes(weekStudyMinutes)}</strong>
+            <small>
+              {weekGoalTotal > 0
+                ? `Meta do espaço: ${formatMinutes(weekGoalTotal)} por semana`
+                : "Sem meta semanal neste espaço"}{" "}
+              · sequência de {currentStreak} dia(s)
+            </small>
+            {weekGoalTotal > 0 && (
+              <div className="progress-track" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${Math.min(100, Math.round((weekStudyMinutes / weekGoalTotal) * 100))}%`,
+                  }}
+                />
+              </div>
+            )}
+          </article>
+        ),
+      },
+      {
+        id: "metrica-revisoes",
+        node: (
+          <article className="metric-card">
+            <span>Revisões pendentes</span>
+            <strong>{pendingReviews.length}</strong>
+            <small>
+              Vencidas ou de hoje neste espaço · {upcomingReviews}{" "}
+              agendada(s) para depois
+            </small>
+          </article>
+        ),
+      },
+      {
+        id: "metrica-progresso",
+        node: (
+          <article className="metric-card">
+            <span>Progresso de estudo</span>
+            <strong>{studyProgress}%</strong>
+            <small>
+              {doneStudyItems} de {totalStudyItems} item(ns) concluído(s)
+            </small>
+            <div className="progress-track" aria-hidden="true">
+              <span style={{ width: `${studyProgress}%` }} />
+            </div>
+          </article>
+        ),
+      },
+    ];
+
+    const widgets: Record<DashboardWidgetId, ReactNode> = {
+      metricas: (
+        <div className="metric-grid">
+          {metricCards
+            .filter((card) => !prefs.hidden.includes(card.id))
+            .map((card) => (
+              <Fragment key={card.id}>{card.node}</Fragment>
+            ))}
+        </div>
+      ),
+      lembretes: (
+        <article className="content-card">
+          <div className="card-heading">
+            <div>
+              <h2>Lembretes</h2>
+              <p>
+                Prazos vencendo, revisões pendentes e itens da sprint atual
+                neste espaço.
+              </p>
+            </div>
+            {notificationPermission === "granted" ? (
+              <span className="chip chip-sprint-current">
+                Notificações ativadas
+              </span>
+            ) : notificationPermission === "denied" ? (
+              <span className="chip">Notificações bloqueadas no navegador</span>
+            ) : notificationPermission === "unsupported" ? (
+              <span className="chip">Notificações não suportadas aqui</span>
+            ) : (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={enableReminders}
+              >
+                Ativar lembretes
+              </button>
+            )}
+          </div>
+          <p className="reminder-note">
+            Com as notificações ativadas, ao abrir o app você recebe no
+            máximo um resumo por dia do que está vencendo. É um lembrete ao
+            abrir o app, não um aviso com o app fechado.
+          </p>
+          {reminderTotal === 0 ? (
+            <p className="empty-state">
+              Nada vencendo agora neste espaço. Bom trabalho.
+            </p>
+          ) : (
+            <ul className="reminder-list">
+              {reminderDueTasks.slice(0, 5).map((task) => (
+                <li key={`due-${task.id}`}>
+                  <button
+                    type="button"
+                    onClick={() => setView("backlog")}
+                  >
+                    <strong>{task.title}</strong>
+                    <small>
+                      {task.dueDate < today ? "Prazo vencido em " : "Prazo hoje, "}
+                      {formatDueDate(task.dueDate)}
+                      {task.recurrence !== "nenhuma"
+                        ? ` · ${RECURRENCE_LABEL[task.recurrence].toLowerCase()}`
+                        : ""}
+                    </small>
+                  </button>
+                </li>
+              ))}
+              {pendingReviews.slice(0, 5).map(({ plan, item }) => (
+                <li key={`review-${item.id}`}>
+                  <button type="button" onClick={() => setView("plans")}>
+                    <strong>Revisar: {item.title}</strong>
+                    <small>
+                      Trilha {plan.title} ·{" "}
+                      {item.reviewDate < today
+                        ? `revisão vencida em ${formatDueDate(item.reviewDate)}`
+                        : "revisão de hoje"}
+                    </small>
+                  </button>
+                </li>
+              ))}
+              {currentSprintOpen.length > 0 && (
+                <li>
+                  <button type="button" onClick={() => setView("backlog")}>
+                    <strong>
+                      {currentSprintOpen.length} item(ns) aberto(s) na sprint
+                      atual
+                    </strong>
+                    <small>{sprintLabel(thisSprintWeek)} neste espaço</small>
+                  </button>
+                </li>
+              )}
+            </ul>
+          )}
+        </article>
+      ),
+      graficos: (
+        <article className="content-card">
+          <div className="card-heading">
+            <div>
+              <h2>Gráficos de itens</h2>
+              <p>Concluídos por dia e distribuição por status neste espaço.</p>
+            </div>
+          </div>
+          <div className="dashboard-charts">
+            <div>
+              <h3>Concluídos nos últimos 7 dias</h3>
+              <div
+                className="study-chart"
+                role="img"
+                aria-label={`Gráfico de itens concluídos por dia: ${completedChart
+                  .map((day) => `${day.label} ${day.count}`)
+                  .join(", ")}`}
+              >
+                {completedChart.map((day) => (
+                  <div
+                    className={`study-chart-day${day.isToday ? " today" : ""}`}
+                    key={day.date}
+                  >
+                    <span className="study-chart-value">{day.count}</span>
+                    <span className="study-chart-bar-track" aria-hidden="true">
+                      <span
+                        style={{
+                          height: `${Math.max(4, Math.round((day.count / completedChartMax) * 100))}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="study-chart-label">{day.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="reminder-note">
+                Conta pela data de conclusão registrada a partir da Sprint 5;
+                itens concluídos antes dela não entram no gráfico.
+              </p>
+            </div>
+            <div>
+              <h3>Itens por status</h3>
+              <ul className="status-distribution">
+                {statusDistribution.map(({ status, count }) => (
+                  <li key={status}>
+                    <span>{TASK_STATUS_LABEL[status]}</span>
+                    <span className="progress-track" aria-hidden="true">
+                      <span
+                        style={{
+                          width: `${Math.round((count / statusDistributionMax) * 100)}%`,
+                        }}
+                      />
+                    </span>
+                    <strong>{count}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </article>
+      ),
+      atalhos: (
+        <nav className="shortcut-row" aria-label="Atalhos">
+          <button type="button" onClick={() => setView("backlog")}>
+            Backlog{" "}
+            <span>
+              {spaceTasks.filter((task) => task.status !== "done").length}{" "}
+              item(ns) aberto(s) · {noSprintOpen.length} sem sprint
+            </span>
+          </button>
+          <button type="button" onClick={() => setView("projects")}>
+            Projetos <span>{spaceProjects.length} neste espaço</span>
+          </button>
+          <button type="button" onClick={() => setView("board")}>
+            Board <span>{spaceTasks.length} tarefa(s) neste espaço</span>
+          </button>
+          <button type="button" onClick={() => setView("plans")}>
+            Estudos{" "}
+            <span>
+              {spacePlans.length} trilha(s) · {formatMinutes(weekStudyMinutes)}{" "}
+              nesta semana
+            </span>
+          </button>
+          <button type="button" onClick={() => setView("notes")}>
+            Notas{" "}
+            <span>
+              {spaceNotes.length} neste espaço ·{" "}
+              {spaceNotes.filter((note) => note.pinned).length} fixada(s)
+            </span>
+          </button>
+          <button type="button" onClick={() => setView("snippets")}>
+            Snippets{" "}
+            <span>
+              {
+                state.snippets.filter(
+                  (snippet) => snippet.spaceId === selectedSpace?.id,
+                ).length
+              }{" "}
+              neste espaço
+            </span>
+          </button>
+        </nav>
+      ),
+      proximas: (
+        <article className="content-card">
+          <div className="card-heading">
+            <div>
+              <h2>Próximas tarefas</h2>
+              <p>Ordenadas por prazo e prioridade.</p>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setView("board")}
+            >
+              Abrir board
+            </button>
+          </div>
+          {upcomingTasks.length === 0 ? (
+            <p className="empty-state">
+              Nenhuma tarefa aberta. Crie a primeira no board do espaço
+              selecionado.
+            </p>
+          ) : (
+            <ul className="upcoming-list">
+              {upcomingTasks.map((task) => {
+                const space = state.spaces.find(
+                  (item) => item.id === task.spaceId,
+                );
+                const project = state.projects.find(
+                  (item) => item.id === task.projectId,
+                );
+                return (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selectSpace(task.spaceId);
+                        setView("board");
+                      }}
+                    >
+                      <span
+                        className="mini-symbol"
+                        style={{ backgroundColor: space?.color }}
+                        aria-hidden="true"
+                      >
+                        {space?.symbol}
+                      </span>
+                      <span>
+                        <strong>{task.title}</strong>
+                        <small>
+                          {space?.name}
+                          {project ? ` · ${project.title}` : ""} ·{" "}
+                          {ITEM_TYPE_LABEL[task.itemType]}
+                          {task.sprintWeek
+                            ? ` · ${sprintRelativeLabel(task.sprintWeek)}`
+                            : ""}{" "}
+                          · Prioridade{" "}
+                          {PRIORITY_LABEL[task.priority].toLowerCase()}
+                          {task.dueDate
+                            ? ` · até ${formatDueDate(task.dueDate)}`
+                            : ""}
+                          {task.recurrence !== "nenhuma"
+                            ? ` · ${RECURRENCE_LABEL[task.recurrence].toLowerCase()}`
+                            : ""}
+                        </small>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </article>
+      ),
+      planos: (
+        <article className="content-card">
+          <div className="card-heading">
+            <div>
+              <h2>Planos em andamento</h2>
+              <p>Progresso das suas trilhas de estudo.</p>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setView("plans")}
+            >
+              Ver estudos
+            </button>
+          </div>
+          {state.plans.length === 0 ? (
+            <p className="empty-state">
+              Ainda não há planos. Crie uma trilha no espaço selecionado.
+            </p>
+          ) : (
+            <ul className="plan-summary-list">
+              {state.plans.slice(0, 5).map((plan) => (
+                <li key={plan.id}>
+                  <div>
+                    <strong>
+                      {plan.title}{" "}
+                      <span className="chip chip-area">{plan.area}</span>
+                    </strong>
+                    <span>{planProgress(plan)}%</span>
+                  </div>
+                  <div className="progress-track" aria-hidden="true">
+                    <span style={{ width: `${planProgress(plan)}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+      ),
+      github: (
+        <article className="content-card">
+          <div className="card-heading">
+            <div>
+              <h2>Repositórios do GitHub</h2>
+              <p>
+                Projetos deste espaço com link do GitHub. Dados públicos, sem
+                token.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setView("projects")}
+            >
+              Ver projetos
+            </button>
+          </div>
+          {githubProjects.length === 0 ? (
+            <p className="empty-state">
+              Nenhum projeto deste espaço tem link do GitHub ainda. Cole o
+              endereço do repositório no campo Link de um projeto para ele
+              aparecer aqui.
+            </p>
+          ) : (
+            <div className="github-widget-list">
+              {githubProjects.map(({ project, repoRef }) => (
+                <div key={project.id}>
+                  <p className="github-widget-project">{project.title}</p>
+                  <GithubRepoCard repoRef={repoRef} compact />
+                </div>
+              ))}
+            </div>
+          )}
+        </article>
+      ),
+    };
+
+    return (
+      <>
+        <div className="dashboard-toolbar">
+          <button
+            type="button"
+            className="secondary-button"
+            aria-expanded={customizingDashboard}
+            onClick={() => setCustomizingDashboard((value) => !value)}
+          >
+            {customizingDashboard ? "Concluir personalização" : "Personalizar"}
+          </button>
+        </div>
+
+        {customizingDashboard && (
+          <article className="content-card dashboard-customizer">
+            <div className="card-heading">
+              <div>
+                <h2>Personalizar a Visão geral</h2>
+                <p>
+                  Mostre, oculte e reordene as seções com as setas. A escolha
+                  fica salva {cloudMode ? "na sua conta" : "neste navegador"}.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() =>
+                  updateDashboardPrefs({
+                    order: [...DEFAULT_DASHBOARD_PREFS.order],
+                    hidden: [],
+                  })
+                }
+              >
+                Restaurar padrão
+              </button>
+            </div>
+            <ul className="customizer-list">
+              {prefs.order.map((id, index) => {
+                const widget = DASHBOARD_WIDGETS.find(
+                  (item) => item.id === id,
+                );
+                if (!widget) return null;
+                const visible = !prefs.hidden.includes(id);
+                return (
+                  <li key={id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={visible}
+                        onChange={() => toggleDashboardHidden(id)}
+                      />
+                      {widget.label}
+                    </label>
+                    <span className="customizer-move">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={index === 0}
+                        onClick={() => moveDashboardWidget(id, -1)}
+                        aria-label={`Subir a seção ${widget.label}`}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={index === prefs.order.length - 1}
+                        onClick={() => moveDashboardWidget(id, 1)}
+                        aria-label={`Descer a seção ${widget.label}`}
+                      >
+                        ↓
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <h3>Cartões de métrica</h3>
+            <ul className="customizer-metrics">
+              {DASHBOARD_METRICS.map((metric) => (
+                <li key={metric.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!prefs.hidden.includes(metric.id)}
+                      onChange={() => toggleDashboardHidden(metric.id)}
+                    />
+                    {metric.label}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </article>
+        )}
+
+        <div className="dashboard-widgets">
+          {prefs.order
+            .filter((id) => !prefs.hidden.includes(id))
+            .map((id) => (
+              <Fragment key={id}>{widgets[id]}</Fragment>
+            ))}
+        </div>
+      </>
     );
   }
 
@@ -2245,6 +3203,19 @@ export default function HomePage() {
           </div>
         )}
 
+        {recurrenceNotice && (
+          <div className="cloud-banner cloud-banner-info" role="status">
+            <p>{recurrenceNotice}</p>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setRecurrenceNotice("")}
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
         {importCandidate && (
           <div className="cloud-banner" role="status">
             <p>
@@ -2381,247 +3352,7 @@ export default function HomePage() {
         </header>
 
         {view === "dashboard" && (
-          <section aria-label="Visão geral">
-            <div className="metric-grid">
-              <article className="metric-card">
-                <span>Espaços</span>
-                <strong>{state.spaces.length}</strong>
-                <small>Áreas organizadas por você</small>
-              </article>
-              <article className="metric-card">
-                <span>Projetos ativos</span>
-                <strong>{activeProjects.length}</strong>
-                <small>
-                  {state.projects.length} no total · {labCount} laboratório(s)
-                </small>
-              </article>
-              <article className="metric-card">
-                <span>Tarefas abertas</span>
-                <strong>{openTasks.length}</strong>
-                <small>Em todos os espaços</small>
-              </article>
-              <article className="metric-card">
-                <span>Concluídas</span>
-                <strong>{doneTasks.length}</strong>
-                <small>Entregas já finalizadas</small>
-              </article>
-              <article className="metric-card">
-                <span>Sprint atual</span>
-                <strong>{currentSprintOpen.length}</strong>
-                <small>
-                  {sprintLabel(thisSprintWeek)} neste espaço ·{" "}
-                  {currentSprintDone.length} concluído(s)
-                </small>
-              </article>
-              <article className="metric-card">
-                <span>Atrasados</span>
-                <strong>{overdueTasks.length}</strong>
-                <small>Itens abertos com prazo vencido neste espaço</small>
-              </article>
-              <article className="metric-card">
-                <span>Snippets</span>
-                <strong>{state.snippets.length}</strong>
-                <small>Comandos e trechos salvos</small>
-              </article>
-              <article className="metric-card">
-                <span>Notas</span>
-                <strong>{spaceNotes.length}</strong>
-                <small>
-                  Neste espaço · {spaceNotes.filter((note) => note.pinned).length}{" "}
-                  fixada(s)
-                  {spaceNotes[0]
-                    ? ` · última: ${spaceNotes[0].title}`
-                    : ""}
-                </small>
-              </article>
-              <article className="metric-card">
-                <span>Estudo na semana</span>
-                <strong>{formatMinutes(weekStudyMinutes)}</strong>
-                <small>
-                  {weekGoalTotal > 0
-                    ? `Meta do espaço: ${formatMinutes(weekGoalTotal)} por semana`
-                    : "Sem meta semanal neste espaço"}{" "}
-                  · sequência de {currentStreak} dia(s)
-                </small>
-                {weekGoalTotal > 0 && (
-                  <div className="progress-track" aria-hidden="true">
-                    <span
-                      style={{
-                        width: `${Math.min(100, Math.round((weekStudyMinutes / weekGoalTotal) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                )}
-              </article>
-              <article className="metric-card">
-                <span>Revisões pendentes</span>
-                <strong>{pendingReviews.length}</strong>
-                <small>
-                  Vencidas ou de hoje neste espaço · {upcomingReviews}{" "}
-                  agendada(s) para depois
-                </small>
-              </article>
-              <article className="metric-card">
-                <span>Progresso de estudo</span>
-                <strong>{studyProgress}%</strong>
-                <small>
-                  {doneStudyItems} de {totalStudyItems} item(ns) concluído(s)
-                </small>
-                <div className="progress-track" aria-hidden="true">
-                  <span style={{ width: `${studyProgress}%` }} />
-                </div>
-              </article>
-            </div>
-
-            <nav className="shortcut-row" aria-label="Atalhos">
-              <button type="button" onClick={() => setView("backlog")}>
-                Backlog{" "}
-                <span>
-                  {spaceTasks.filter((task) => task.status !== "done").length}{" "}
-                  item(ns) aberto(s) · {noSprintOpen.length} sem sprint
-                </span>
-              </button>
-              <button type="button" onClick={() => setView("projects")}>
-                Projetos <span>{spaceProjects.length} neste espaço</span>
-              </button>
-              <button type="button" onClick={() => setView("board")}>
-                Board <span>{spaceTasks.length} tarefa(s) neste espaço</span>
-              </button>
-              <button type="button" onClick={() => setView("plans")}>
-                Estudos{" "}
-                <span>
-                  {spacePlans.length} trilha(s) · {formatMinutes(weekStudyMinutes)}{" "}
-                  nesta semana
-                </span>
-              </button>
-              <button type="button" onClick={() => setView("notes")}>
-                Notas{" "}
-                <span>
-                  {spaceNotes.length} neste espaço ·{" "}
-                  {spaceNotes.filter((note) => note.pinned).length} fixada(s)
-                </span>
-              </button>
-              <button type="button" onClick={() => setView("snippets")}>
-                Snippets{" "}
-                <span>
-                  {
-                    state.snippets.filter(
-                      (snippet) => snippet.spaceId === selectedSpace.id,
-                    ).length
-                  }{" "}
-                  neste espaço
-                </span>
-              </button>
-            </nav>
-
-            <div className="dashboard-grid">
-              <article className="content-card">
-                <div className="card-heading">
-                  <div>
-                    <h2>Próximas tarefas</h2>
-                    <p>Ordenadas por prazo e prioridade.</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setView("board")}
-                  >
-                    Abrir board
-                  </button>
-                </div>
-                {upcomingTasks.length === 0 ? (
-                  <p className="empty-state">
-                    Nenhuma tarefa aberta. Crie a primeira no board do espaço
-                    selecionado.
-                  </p>
-                ) : (
-                  <ul className="upcoming-list">
-                    {upcomingTasks.map((task) => {
-                      const space = state.spaces.find(
-                        (item) => item.id === task.spaceId,
-                      );
-                      const project = state.projects.find(
-                        (item) => item.id === task.projectId,
-                      );
-                      return (
-                        <li key={task.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              selectSpace(task.spaceId);
-                              setView("board");
-                            }}
-                          >
-                            <span
-                              className="mini-symbol"
-                              style={{ backgroundColor: space?.color }}
-                              aria-hidden="true"
-                            >
-                              {space?.symbol}
-                            </span>
-                            <span>
-                              <strong>{task.title}</strong>
-                              <small>
-                                {space?.name}
-                                {project ? ` · ${project.title}` : ""} ·{" "}
-                                {ITEM_TYPE_LABEL[task.itemType]}
-                                {task.sprintWeek
-                                  ? ` · ${sprintRelativeLabel(task.sprintWeek)}`
-                                  : ""}{" "}
-                                · Prioridade{" "}
-                                {PRIORITY_LABEL[task.priority].toLowerCase()}
-                                {task.dueDate
-                                  ? ` · até ${formatDueDate(task.dueDate)}`
-                                  : ""}
-                              </small>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </article>
-
-              <article className="content-card">
-                <div className="card-heading">
-                  <div>
-                    <h2>Planos em andamento</h2>
-                    <p>Progresso das suas trilhas de estudo.</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setView("plans")}
-                  >
-                    Ver estudos
-                  </button>
-                </div>
-                {state.plans.length === 0 ? (
-                  <p className="empty-state">
-                    Ainda não há planos. Crie uma trilha no espaço selecionado.
-                  </p>
-                ) : (
-                  <ul className="plan-summary-list">
-                    {state.plans.slice(0, 5).map((plan) => (
-                      <li key={plan.id}>
-                        <div>
-                          <strong>
-                            {plan.title}{" "}
-                            <span className="chip chip-area">{plan.area}</span>
-                          </strong>
-                          <span>{planProgress(plan)}%</span>
-                        </div>
-                        <div className="progress-track" aria-hidden="true">
-                          <span style={{ width: `${planProgress(plan)}%` }} />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </article>
-            </div>
-          </section>
+          <section aria-label="Visão geral">{renderDashboard()}</section>
         )}
 
         {view === "backlog" && (
@@ -2992,17 +3723,24 @@ export default function HomePage() {
                         </p>
                       )}
 
-                      {project.link && (
-                        <p className="project-link">
-                          <a
-                            href={linkHref(project.link)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Abrir link do projeto ↗
-                          </a>
-                        </p>
-                      )}
+                      {project.link &&
+                        (parseGithubRepo(project.link) ? (
+                          <GithubRepoCard
+                            repoRef={
+                              parseGithubRepo(project.link) as GithubRepoRef
+                            }
+                          />
+                        ) : (
+                          <p className="project-link">
+                            <a
+                              href={linkHref(project.link)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Abrir link do projeto ↗
+                            </a>
+                          </p>
+                        ))}
 
                       <div className="project-footer">
                         <span>

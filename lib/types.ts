@@ -9,6 +9,9 @@ export type TaskItemType =
   | "estudo"
   | "pessoal";
 
+/** Recorrência de um item do backlog/board (Sprint 5). */
+export type TaskRecurrence = "nenhuma" | "diaria" | "semanal" | "mensal";
+
 export type ProjectType = "projeto" | "laboratorio";
 export type ProjectStatus = "ideia" | "em_andamento" | "pausado" | "concluido";
 
@@ -53,6 +56,10 @@ export interface Task {
   priority: TaskPriority;
   dueDate: string;
   status: TaskStatus;
+  /** Sprint 5: ao concluir item recorrente, a próxima ocorrência é criada. */
+  recurrence: TaskRecurrence;
+  /** Quando foi concluído (ISO); null quando aberto ou concluído antigo. */
+  completedAt: string | null;
   createdAt: string;
 }
 
@@ -118,6 +125,25 @@ export interface Note {
   updatedAt: string;
 }
 
+/** Seções configuráveis da Visão geral (Sprint 5). */
+export type DashboardWidgetId =
+  | "metricas"
+  | "lembretes"
+  | "graficos"
+  | "atalhos"
+  | "proximas"
+  | "planos"
+  | "github";
+
+/**
+ * Preferências do dashboard personalizável: ordem das seções e o que
+ * está oculto (seções e cartões de métrica individuais, pelo id).
+ */
+export interface DashboardPrefs {
+  order: DashboardWidgetId[];
+  hidden: string[];
+}
+
 export interface AppState {
   spaces: Space[];
   projects: Project[];
@@ -127,4 +153,6 @@ export interface AppState {
   snippets: Snippet[];
   notes: Note[];
   selectedSpaceId: string;
+  /** Sprint 5: layout da Visão geral escolhido pela pessoa. */
+  dashboardPrefs: DashboardPrefs;
 }
