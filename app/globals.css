@@ -331,6 +331,19 @@ input[type="color"] {
   padding: 5px;
 }
 
+/* Sem as setinhas padrão do navegador/Windows nos campos numéricos. */
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: #71839f;

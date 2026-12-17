@@ -2588,6 +2588,52 @@ export default function HomePage() {
 
         {view === "plans" && (
           <section aria-label={`Trilhas de estudo de ${selectedSpace.name}`}>
+            <form className="panel-form plan-form" onSubmit={createPlan}>
+              <div>
+                <h2>Nova trilha em {selectedSpace.name}</h2>
+                <p>Depois adicione os módulos ou itens da trilha.</p>
+              </div>
+              <label>
+                Título da trilha
+                <input
+                  value={planTitle}
+                  onChange={(event) => setPlanTitle(event.target.value)}
+                  placeholder="Ex.: Fundamentos de redes"
+                  required
+                />
+              </label>
+              <label>
+                Área ou categoria
+                <input
+                  value={planArea}
+                  onChange={(event) => setPlanArea(event.target.value)}
+                  placeholder="Ex.: Redes, Idiomas, Finanças"
+                />
+              </label>
+              <label>
+                Meta semanal (minutos, 0 = sem meta)
+                <input
+                  type="number"
+                  min={0}
+                  max={10080}
+                  step={5}
+                  value={planGoal}
+                  onChange={(event) => setPlanGoal(event.target.value)}
+                />
+              </label>
+              <label>
+                Descrição (opcional)
+                <input
+                  value={planDescription}
+                  onChange={(event) => setPlanDescription(event.target.value)}
+                  placeholder="Objetivo desta trilha"
+                />
+              </label>
+              <button type="submit" className="primary-button">
+                Criar trilha
+              </button>
+            </form>
+
             <div className="study-overview">
               <article className="content-card study-chart-card">
                 <div className="card-heading">
@@ -2854,52 +2900,6 @@ export default function HomePage() {
                 )}
               </article>
             </div>
-
-            <form className="panel-form plan-form" onSubmit={createPlan}>
-              <div>
-                <h2>Nova trilha em {selectedSpace.name}</h2>
-                <p>Depois adicione os módulos ou itens da trilha.</p>
-              </div>
-              <label>
-                Título da trilha
-                <input
-                  value={planTitle}
-                  onChange={(event) => setPlanTitle(event.target.value)}
-                  placeholder="Ex.: Fundamentos de redes"
-                  required
-                />
-              </label>
-              <label>
-                Área ou categoria
-                <input
-                  value={planArea}
-                  onChange={(event) => setPlanArea(event.target.value)}
-                  placeholder="Ex.: Redes, Idiomas, Finanças"
-                />
-              </label>
-              <label>
-                Meta semanal (minutos, 0 = sem meta)
-                <input
-                  type="number"
-                  min={0}
-                  max={10080}
-                  step={5}
-                  value={planGoal}
-                  onChange={(event) => setPlanGoal(event.target.value)}
-                />
-              </label>
-              <label>
-                Descrição (opcional)
-                <input
-                  value={planDescription}
-                  onChange={(event) => setPlanDescription(event.target.value)}
-                  placeholder="Objetivo desta trilha"
-                />
-              </label>
-              <button type="submit" className="primary-button">
-                Criar trilha
-              </button>
-            </form>
 
             {spacePlans.length === 0 ? (
               <p className="empty-state large">
