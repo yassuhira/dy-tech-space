@@ -2407,8 +2407,12 @@ textarea::placeholder {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  align-items: center;
+  align-items: stretch;
   margin-top: 16px;
+}
+
+.note-actions .copy-button {
+  margin-top: 0;
 }
 
 .note-link-button {
