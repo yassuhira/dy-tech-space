@@ -85,3 +85,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - CSS próprio, sem framework visual pesado
 - PWA com manifesto e service worker
 - Persistência local com `localStorage` nesta sprint
+
+## Licença
+
+Este projeto é distribuído sob a licença [MIT](LICENSE).
