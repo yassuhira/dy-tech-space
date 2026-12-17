@@ -14,6 +14,7 @@ O DY Tech Space nasceu como projeto de portfólio e uso diário, construído em 
 - **Conta e sincronização** com Supabase (login + Postgres com Row Level Security) ou **modo local** sem nenhuma conta, salvando no navegador.
 - **Backup em JSON** com exportação completa e importação validada, mesclando sem apagar nada ou substituindo com confirmação explícita.
 - **PWA responsivo** em português, visual escuro, instalável no Android e no PC, com testes automatizados da lógica principal.
+- **App Windows baixável** (Tauri v2): janela própria com ícone DY que abre o app publicado, instalador nas Releases do GitHub, mesma conta e mesmos dados.
 
 ## Funcionalidades atuais
 
@@ -104,6 +105,20 @@ Depois de instalar, entre com a mesma conta nos dois aparelhos: os dados são os
 
 > Observação do plano gratuito do Supabase: projetos gratuitos podem ser pausados após cerca de uma semana sem uso. Os dados não são apagados; basta abrir o painel do Supabase e reativar o projeto.
 
+## App Windows (baixável)
+
+Além do PWA, o DY Tech Space tem um **aplicativo Windows de verdade**, feito com [Tauri v2](https://v2.tauri.app/) e com o código em [`desktop/`](desktop/README.md). Ele é uma janela própria, com ícone DY, que abre o app publicado por dentro: **mesma conta, mesmos dados** do site e do celular, login na própria tela do app (sem token nem senha guardados pelo aplicativo) e **atualizações do site sem precisar reinstalar**. Links externos (GitHub, materiais de estudo) abrem no navegador padrão, e sem internet o app mostra uma tela amigável com botão para tentar de novo. O instalador é leve porque usa o WebView2, o motor do Edge que já vem no Windows 10/11 atualizado; se ele não estiver presente, o instalador baixa o componente oficial da Microsoft.
+
+**Como baixar e instalar:**
+
+1. Na aba **Releases** deste repositório, baixe o arquivo **`.exe`** da release "DY Tech Space para Windows" mais recente (o `.msi` é uma alternativa equivalente).
+2. Execute o instalador e siga os passos — a instalação é para o seu usuário, sem pedir senha de administrador.
+3. Abra o **DY Tech Space** pelo menu Iniciar e entre com a mesma conta.
+
+> **Aviso do SmartScreen:** como o instalador ainda não tem assinatura digital paga, o Windows pode mostrar "O Windows protegeu o seu PC" na primeira execução. Isso é esperado para instaladores sem assinatura. Confira que o arquivo foi baixado da Release oficial deste repositório e, para prosseguir, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+O instalador é gerado na nuvem pelo GitHub Actions (workflow **"App Windows (instalador)"**, acionado manualmente na aba **Actions** ou por uma tag `desktop-v*`), numa máquina Windows — ninguém precisa instalar Rust ou Node para gerar o instalador, é só baixar o arquivo da Release. Para desinstalar: **Configurações do Windows > Aplicativos > DY Tech Space > Desinstalar** (a conta e os dados, que ficam no Supabase, não são apagados).
+
 ## Testes automatizados
 
 A lógica principal (sprints semanais, passagem automática, recorrência, estudos e revisões, Markdown seguro, busca sem acento, preferências do dashboard, parse de URL do GitHub e exportação/importação de backup) tem testes com o runner nativo do Node, sem dependência nova. No **CMD**, na pasta do projeto:
@@ -187,6 +202,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - ✅ **Sprint 3 — Planos de estudo avançados:** trilhas com materiais por link, meta semanal em minutos, registro de sessões com atalhos, revisões programadas (1, 7, 30 dias ou data livre, com seção de vencidas/hoje) e gráficos de progresso em CSS (últimos 7 dias, semana contra a meta e sequência de dias). Bancos da Sprint 2 precisam rodar `supabase/sprint-3.sql` uma vez (veja a seção de publicação).
 - ✅ **Sprint 4 — Wiki, notas e snippets:** páginas de notas por espaço em Markdown com editor Escrever/Visualizar e renderização segura sem HTML cru, tags, link útil e notas fixadas; snippets com edição completa, tags e filtros por linguagem/tag; busca global em todos os espaços, sem acento/caixa, com navegação para o espaço e a aba do resultado. Anexos de arquivo ficaram fora (exigiriam storage). Bancos da Sprint 3 precisam rodar `supabase/sprint-4.sql` uma vez (veja a seção de publicação).
 - ✅ **Sprint 5 — Dashboard personalizável e automações:** Visão geral por widgets configuráveis (mostrar/ocultar e reordenar seções e cartões de métrica, preferência salva na conta ou no navegador), tarefas recorrentes (diária, semanal, mensal) com criação automática da próxima ocorrência ao concluir, painel de lembretes com notificação ao abrir o app (no máximo um resumo por dia, sem push com o app fechado), gráficos de itens concluídos por dia e por status e integração de leitura com o GitHub (dados públicos do repositório, sem token; privado mostra só o link). Bancos da Sprint 4 precisam rodar `supabase/sprint-5.sql` uma vez (veja a seção de publicação).
+- ✅ **App Windows:** aplicativo baixável com Tauri v2 (janela e ícone próprios, instalador `.exe`/`.msi` nas Releases gerado pelo GitHub Actions), abrindo o app publicado com a mesma conta e os mesmos dados. O app Android baixável é a próxima fase.
 - ✅ **Sprint 6 — Polimento e v1.0:** testes automatizados com o runner nativo do Node (`npm test`), exportação e importação de backup em JSON com validação e modos mesclar/substituir, revisão de acessibilidade (foco visível, navegação das abas por setas, alvos de toque de 44px, contraste de textos secundários, `prefers-reduced-motion` e link para pular ao conteúdo), ajustes de desempenho e README de portfólio. Sem script SQL novo: o banco não mudou nesta sprint.
 
 ### Ideias futuras (opcionais)
@@ -213,6 +229,7 @@ Observação: a instalação como PWA e o service worker normalmente exigem HTTP
 - Hospedagem na Netlify (HTTPS e deploy automático pelo GitHub)
 - CSS próprio, sem framework visual pesado
 - PWA com manifesto e service worker
+- Tauri v2 no app Windows (`desktop/`), com instalador gerado pelo GitHub Actions
 - Modo local com `localStorage` quando a nuvem não está configurada
 - Testes com o runner nativo do Node (`node:test`), sem framework de teste externo
 
