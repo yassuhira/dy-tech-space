@@ -44,6 +44,7 @@ import { matchesSearch, normalizeSearchText } from "@/lib/search";
 import {
   DASHBOARD_METRICS,
   DASHBOARD_WIDGETS,
+  DEFAULT_DASHBOARD_PREFS,
   EMPTY_DASHBOARD_PREFS,
   normalizeDashboardPrefs,
 } from "@/lib/dashboard";
@@ -2907,18 +2908,32 @@ export default function HomePage() {
                   fica salva {cloudMode ? "na sua conta" : "neste navegador"}.
                 </p>
               </div>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() =>
-                  updateDashboardPrefs({
-                    order: [...EMPTY_DASHBOARD_PREFS.order],
-                    hidden: [...EMPTY_DASHBOARD_PREFS.hidden],
-                  })
-                }
-              >
-                Zerar personalização
-              </button>
+              {(() => {
+                const allOff = EMPTY_DASHBOARD_PREFS.hidden.every((id) =>
+                  prefs.hidden.includes(id),
+                );
+                return (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() =>
+                      updateDashboardPrefs(
+                        allOff
+                          ? {
+                              order: [...DEFAULT_DASHBOARD_PREFS.order],
+                              hidden: [],
+                            }
+                          : {
+                              order: [...EMPTY_DASHBOARD_PREFS.order],
+                              hidden: [...EMPTY_DASHBOARD_PREFS.hidden],
+                            },
+                      )
+                    }
+                  >
+                    {allOff ? "Preencher tudo" : "Zerar personalização"}
+                  </button>
+                );
+              })()}
             </div>
             <ul className="customizer-list">
               {prefs.order.map((id, index) => {
