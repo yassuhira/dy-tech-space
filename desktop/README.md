@@ -1,6 +1,6 @@
 # DY Tech Space para Windows
 
-Aplicativo Windows baixável do DY Tech Space, feito com [Tauri v2](https://v2.tauri.app/): uma janela própria, com ícone DY, que abre o app publicado em <https://dy-tech-space.netlify.app> por dentro.
+Aplicativo Windows baixável do DY Tech Space, feito com [Tauri v2](https://v2.tauri.app/): uma janela própria, com ícone DY e barra de título no visual do app, que abre o app publicado em <https://dy-tech-space.netlify.app> por dentro.
 
 - **Mesma conta, mesmos dados:** o login acontece na própria tela do app, como no navegador. Nada de token ou senha guardados pelo aplicativo.
 - **Atualizações sem reinstalar:** como o conteúdo vem do site publicado, cada melhoria publicada na web aparece no app automaticamente. Só é preciso baixar um instalador novo se a própria janela do app mudar.
@@ -27,6 +27,7 @@ O build acontece na nuvem, numa máquina Windows do GitHub Actions — ninguém 
 
 ## Estrutura
 
+- `ui/titlebar.html` — barra de título local no visual DY (arrastar, minimizar, maximizar/restaurar e fechar). É a única parte com permissão de controlar a janela; o conteúdo remoto não tem acesso ao Tauri.
 - `ui/index.html` — tela local de abertura: confere a conexão e abre o site publicado, ou mostra o aviso de sem internet com botão de tentar de novo.
 - `src-tauri/` — o aplicativo Tauri (configuração, janela, ícones e a regra de links externos em `src/lib.rs`).
-- A versão do desktop acompanha a do app web: **1.0.0** (`package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`).
+- A versão do desktop acompanha a do app web: **1.0.2** (`package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`).

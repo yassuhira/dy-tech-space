@@ -1,6 +1,6 @@
 [package]
 name = "dy-tech-space-desktop"
-version = "1.0.1"
+version = "1.0.2"
 description = "DY Tech Space para Windows"
 authors = ["Yassuhira"]
 edition = "2021"
@@ -13,5 +13,5 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["unstable"] }
 open = "5"

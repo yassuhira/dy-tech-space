@@ -1,1 +1,12 @@
-{"description":"Aplicativo Windows do DY Tech Space (Tauri v2): janela própria que abre o app publicado.","devDependencies":{"@tauri-apps/cli":"^2"},"name":"dy-tech-space-desktop","private":true,"scripts":{"tauri":"tauri"},"version":"1.0.1"}
+{
+  "description": "Aplicativo Windows do DY Tech Space (Tauri v2): janela própria que abre o app publicado.",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "name": "dy-tech-space-desktop",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "version": "1.0.2"
+}

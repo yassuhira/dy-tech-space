@@ -1,1 +1,15 @@
-{"$schema":"../gen/schemas/desktop-schema.json","description":"Permissões padrão da janela principal. O app não expõe comandos próprios ao conteúdo web.","identifier":"default","permissions":["core:default"],"windows":["main"]}
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Somente a barra de titulo local pode controlar a janela. O conteudo remoto nao tem acesso ao IPC do Tauri.",
+  "webviews": [
+    "titlebar"
+  ],
+  "permissions": [
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized"
+  ]
+}

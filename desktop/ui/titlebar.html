@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DY Tech Space</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: linear-gradient(90deg, #0d1626, #101c30);
+        color: #eef4ff;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .titlebar {
+        display: flex;
+        align-items: stretch;
+        height: 40px;
+        border-bottom: 1px solid #263650;
+      }
+      .drag {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        align-items: center;
+        gap: 10px;
+        padding: 0 6px 0 12px;
+      }
+      .mark {
+        display: grid;
+        width: 24px;
+        height: 24px;
+        flex: 0 0 auto;
+        place-items: center;
+        border-radius: 7px;
+        background: linear-gradient(145deg, #38bdf8, #2563eb 55%, #7c3aed);
+        font-size: 0.62rem;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+        pointer-events: none;
+      }
+      .name {
+        overflow: hidden;
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+      .controls { display: flex; flex: 0 0 auto; }
+      .controls button {
+        display: grid;
+        width: 46px;
+        place-items: center;
+        border: 0;
+        background: transparent;
+        color: #c9d8ef;
+        cursor: pointer;
+      }
+      .controls button:hover { background: rgb(56 189 248 / 14%); color: #fff; }
+      .controls button:active { background: rgb(56 189 248 / 24%); }
+      .controls button.close:hover { background: #e81123; color: #fff; }
+      .controls button.close:active { background: #c50f1f; }
+      .controls svg { width: 12px; height: 12px; pointer-events: none; }
+      .icon-restore { display: none; }
+      body.maximized .icon-maximize { display: none; }
+      body.maximized .icon-restore { display: block; }
+    </style>
+  </head>
+  <body>
+    <div class="titlebar">
+      <div class="drag" data-tauri-drag-region>
+        <span class="mark" aria-hidden="true">DY</span>
+        <span class="name">DY Tech Space</span>
+      </div>
+      <div class="controls">
+        <button id="minimize" type="button" aria-label="Minimizar" title="Minimizar">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2" /></svg>
+        </button>
+        <button id="maximize" type="button" aria-label="Maximizar" title="Maximizar">
+          <svg class="icon-maximize" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+          <svg class="icon-restore" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 4h6.5v6.5H4z M1.5 8V1.5H8" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
+        </button>
+        <button id="close" class="close" type="button" aria-label="Fechar" title="Fechar">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.2" /></svg>
+        </button>
+      </div>
+    </div>
+    <script>
+      var appWindow = window.__TAURI__ && window.__TAURI__.window.getCurrentWindow();
+      var maximizeBtn = document.getElementById("maximize");
+
+      function refreshMaximized() {
+        if (!appWindow) return;
+        appWindow.isMaximized().then(function (maximized) {
+          document.body.classList.toggle("maximized", maximized);
+          var label = maximized ? "Restaurar" : "Maximizar";
+          maximizeBtn.setAttribute("aria-label", label);
+          maximizeBtn.title = label;
+        }).catch(function () {});
+      }
+
+      if (appWindow) {
+        document.getElementById("minimize").addEventListener("click", function () {
+          appWindow.minimize();
+        });
+        maximizeBtn.addEventListener("click", function () {
+          appWindow.toggleMaximize().then(refreshMaximized);
+        });
+        document.getElementById("close").addEventListener("click", function () {
+          appWindow.close();
+        });
+        window.addEventListener("resize", refreshMaximized);
+        setInterval(refreshMaximized, 600);
+        refreshMaximized();
+      }
+    </script>
+  </body>
+</html>
