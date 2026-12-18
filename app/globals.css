@@ -1222,6 +1222,22 @@ textarea::placeholder {
   margin-top: 14px;
 }
 
+.project-footer-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(251 113 133 / 55%);
+  border-radius: 12px;
+  background: rgb(69 10 22 / 55%);
+  color: #fecdd3;
+  font-size: 0.9rem;
+}
+
 .task-project {
   display: inline-flex;
   max-width: 100%;

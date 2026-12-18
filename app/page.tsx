@@ -4,6 +4,7 @@ import { FormEvent, Fragment, ReactNode, memo, useEffect, useMemo, useRef, useSt
 import AuthPanel from "@/components/AuthPanel";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
+import { normalizeExternalUrl } from "@/lib/links";
 import { isCloudConfigured, supabase } from "@/lib/supabase";
 import {
   TASK_ITEM_TYPES,
@@ -178,10 +179,9 @@ function planProgress(plan: StudyPlan) {
   return Math.round((done / plan.items.length) * 100);
 }
 
+/** Href seguro de um link inserido: domínio sem protocolo ganha https://. */
 function linkHref(link: string) {
-  const trimmed = link.trim();
-  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  return normalizeExternalUrl(link);
 }
 
 /* ------------------------------------------------------------------ */
@@ -244,7 +244,7 @@ function normalizeState(raw: unknown): AppState | null {
             : "ideia",
           nextStep: asString(project.nextStep),
           stack: asString(project.stack),
-          link: asString(project.link),
+          link: normalizeExternalUrl(project.link),
           createdAt: asString(project.createdAt, new Date(0).toISOString()),
         }))
     : [];
@@ -524,6 +524,8 @@ export default function HomePage() {
   const [projectNextStep, setProjectNextStep] = useState("");
   const [projectStack, setProjectStack] = useState("");
   const [projectLink, setProjectLink] = useState("");
+  const [editingProjectId, setEditingProjectId] = useState("");
+  const [projectFormError, setProjectFormError] = useState("");
 
   const [taskTitle, setTaskTitle] = useState("");
   const [taskItemType, setTaskItemType] = useState<TaskItemType>("tarefa");
@@ -1228,19 +1230,22 @@ export default function HomePage() {
     (task) => task.sprintWeek === null && task.status !== "done",
   );
 
-  const openTasks = state.tasks.filter((task) => task.status !== "done");
-  const doneTasks = state.tasks.filter((task) => task.status === "done");
-  const activeProjects = state.projects.filter(
+  // Visão geral é do espaço selecionado: métricas, próximas tarefas e
+  // planos abaixo derivam só das listas do espaço (space*), nunca do
+  // estado global — espaço novo mostra tudo zerado, sem dado de outro.
+  const openTasks = spaceTasks.filter((task) => task.status !== "done");
+  const doneTasks = spaceTasks.filter((task) => task.status === "done");
+  const activeProjects = spaceProjects.filter(
     (project) => project.status === "em_andamento",
   );
-  const labCount = state.projects.filter(
+  const labCount = spaceProjects.filter(
     (project) => project.type === "laboratorio",
   ).length;
-  const totalStudyItems = state.plans.reduce(
+  const totalStudyItems = spacePlans.reduce(
     (total, plan) => total + plan.items.length,
     0,
   );
-  const doneStudyItems = state.plans.reduce(
+  const doneStudyItems = spacePlans.reduce(
     (total, plan) =>
       total + plan.items.filter((item) => item.status === "concluido").length,
     0,
@@ -1307,7 +1312,7 @@ export default function HomePage() {
         .slice(0, 5),
     // openTasks é derivado do estado a cada renderização.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.tasks],
+    [spaceTasks],
   );
 
   // Sprint 5: lembretes do espaço selecionado (prazos vencendo,
@@ -1619,29 +1624,9 @@ export default function HomePage() {
     setItemDrafts({});
   }
 
-  function createProject(event: FormEvent) {
-    event.preventDefault();
-    const title = projectTitle.trim();
-    if (!title || !selectedSpace) return;
-
-    const project: Project = {
-      id: uid(),
-      spaceId: selectedSpace.id,
-      title,
-      description: projectDescription.trim(),
-      area: projectArea.trim() || "Geral",
-      type: projectType,
-      status: projectStatus,
-      nextStep: projectNextStep.trim(),
-      stack: projectStack.trim(),
-      link: projectLink.trim(),
-      createdAt: new Date().toISOString(),
-    };
-    setState((current) => ({
-      ...current,
-      projects: [project, ...current.projects],
-    }));
-    syncCloud((userId) => cloud.insertProject(userId, project));
+  function resetProjectForm() {
+    setEditingProjectId("");
+    setProjectFormError("");
     setProjectTitle("");
     setProjectDescription("");
     setProjectArea("");
@@ -1650,6 +1635,72 @@ export default function HomePage() {
     setProjectNextStep("");
     setProjectStack("");
     setProjectLink("");
+  }
+
+  function startEditProject(project: Project) {
+    setEditingProjectId(project.id);
+    setProjectFormError("");
+    setProjectTitle(project.title);
+    setProjectDescription(project.description);
+    setProjectArea(project.area);
+    setProjectType(project.type);
+    setProjectStatus(project.status);
+    setProjectNextStep(project.nextStep);
+    setProjectStack(project.stack);
+    setProjectLink(project.link);
+    document
+      .getElementById("formulario-projeto")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /** Cria projeto/laboratório ou salva a edição aberta no formulário. */
+  function saveProject(event: FormEvent) {
+    event.preventDefault();
+    const title = projectTitle.trim();
+    if (!title || !selectedSpace) return;
+    const link = normalizeExternalUrl(projectLink);
+    if (projectLink.trim() && !link) {
+      setProjectFormError(
+        "O link precisa ser um endereço válido (ex.: github.com/usuario/repo). Corrija ou deixe o campo vazio.",
+      );
+      return;
+    }
+    const fields = {
+      title,
+      description: projectDescription.trim(),
+      area: projectArea.trim() || "Geral",
+      type: projectType,
+      status: projectStatus,
+      nextStep: projectNextStep.trim(),
+      stack: projectStack.trim(),
+      link,
+    };
+    const existing = state.projects.find(
+      (project) => project.id === editingProjectId,
+    );
+    if (existing) {
+      const updated: Project = { ...existing, ...fields };
+      setState((current) => ({
+        ...current,
+        projects: current.projects.map((project) =>
+          project.id === updated.id ? updated : project,
+        ),
+      }));
+      syncCloud(() => cloud.updateProject(updated));
+    } else {
+      const project: Project = {
+        id: uid(),
+        spaceId: selectedSpace.id,
+        ...fields,
+        createdAt: new Date().toISOString(),
+      };
+      setState((current) => ({
+        ...current,
+        projects: [project, ...current.projects],
+      }));
+      syncCloud((userId) => cloud.insertProject(userId, project));
+    }
+    resetProjectForm();
   }
 
   function changeProjectStatus(projectId: string, status: ProjectStatus) {
@@ -1675,6 +1726,7 @@ export default function HomePage() {
       ),
     }));
     if (taskProjectId === project.id) setTaskProjectId("");
+    if (editingProjectId === project.id) resetProjectForm();
     syncCloud(() => cloud.deleteProject(project.id));
   }
 
@@ -2534,9 +2586,12 @@ export default function HomePage() {
         id: "metrica-espacos",
         node: (
           <article className="metric-card">
-            <span>Espaços</span>
-            <strong>{state.spaces.length}</strong>
-            <small>Áreas organizadas por você</small>
+            <span>Neste espaço</span>
+            <strong>{spaceProjects.length + spaceTasks.length}</strong>
+            <small>
+              {spaceProjects.length} projeto(s)/laboratório(s) ·{" "}
+              {spaceTasks.length} item(ns) do backlog
+            </small>
           </article>
         ),
       },
@@ -2547,7 +2602,7 @@ export default function HomePage() {
             <span>Projetos ativos</span>
             <strong>{activeProjects.length}</strong>
             <small>
-              {state.projects.length} no total · {labCount} laboratório(s)
+              {spaceProjects.length} neste espaço · {labCount} laboratório(s)
             </small>
           </article>
         ),
@@ -2558,7 +2613,7 @@ export default function HomePage() {
           <article className="metric-card">
             <span>Tarefas abertas</span>
             <strong>{openTasks.length}</strong>
-            <small>Em todos os espaços</small>
+            <small>Neste espaço</small>
           </article>
         ),
       },
@@ -2600,8 +2655,8 @@ export default function HomePage() {
         node: (
           <article className="metric-card">
             <span>Snippets</span>
-            <strong>{state.snippets.length}</strong>
-            <small>Comandos e trechos salvos</small>
+            <strong>{spaceAllSnippets.length}</strong>
+            <small>Comandos e trechos salvos neste espaço</small>
           </article>
         ),
       },
@@ -2860,11 +2915,7 @@ export default function HomePage() {
           <button type="button" onClick={() => setView("snippets")}>
             Snippets{" "}
             <span>
-              {
-                state.snippets.filter(
-                  (snippet) => snippet.spaceId === selectedSpace?.id,
-                ).length
-              }{" "}
+              {spaceAllSnippets.length}{" "}
               neste espaço
             </span>
           </button>
@@ -2875,7 +2926,7 @@ export default function HomePage() {
           <div className="card-heading">
             <div>
               <h2>Próximas tarefas</h2>
-              <p>Ordenadas por prazo e prioridade.</p>
+              <p>Neste espaço, ordenadas por prazo e prioridade.</p>
             </div>
             <button
               type="button"
@@ -2947,7 +2998,7 @@ export default function HomePage() {
           <div className="card-heading">
             <div>
               <h2>Planos em andamento</h2>
-              <p>Progresso das suas trilhas de estudo.</p>
+              <p>Progresso das trilhas de estudo deste espaço.</p>
             </div>
             <button
               type="button"
@@ -2957,13 +3008,13 @@ export default function HomePage() {
               Ver estudos
             </button>
           </div>
-          {state.plans.length === 0 ? (
+          {spacePlans.length === 0 ? (
             <p className="empty-state">
               Ainda não há planos. Crie uma trilha no espaço selecionado.
             </p>
           ) : (
             <ul className="plan-summary-list">
-              {state.plans.slice(0, 5).map((plan) => (
+              {spacePlans.slice(0, 5).map((plan) => (
                 <li key={plan.id}>
                   <div>
                     <strong>
@@ -3865,12 +3916,17 @@ export default function HomePage() {
 
         {view === "projects" && (
           <section aria-label={`Projetos de ${selectedSpace.name}`}>
-            <form className="panel-form project-form" onSubmit={createProject}>
+            <form className="panel-form project-form" id="formulario-projeto" onSubmit={saveProject}>
               <div className="form-heading">
-                <h2>Novo projeto em {selectedSpace.name}</h2>
+                <h2>
+                  {editingProjectId
+                    ? `Editar projeto em ${selectedSpace.name}`
+                    : `Novo projeto em ${selectedSpace.name}`}
+                </h2>
                 <p>
-                  Projeto ou laboratório, com área, status e próximo passo —
-                  vale para qualquer assunto, não só programação.
+                  {editingProjectId
+                    ? "Ajuste os campos e salve; as tarefas vinculadas continuam ligadas a este projeto."
+                    : "Projeto ou laboratório, com área, status e próximo passo — vale para qualquer assunto, não só programação."}
                 </p>
               </div>
               <label>
@@ -3956,9 +4012,25 @@ export default function HomePage() {
                   inputMode="url"
                 />
               </label>
-              <button type="submit" className="primary-button">
-                Criar projeto
-              </button>
+              {projectFormError && (
+                <p className="form-error field-wide" role="alert">
+                  {projectFormError}
+                </p>
+              )}
+              <div className="task-form-actions field-wide">
+                <button type="submit" className="primary-button">
+                  {editingProjectId ? "Salvar alterações" : "Criar projeto"}
+                </button>
+                {editingProjectId && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={resetProjectForm}
+                  >
+                    Cancelar edição
+                  </button>
+                )}
+              </div>
             </form>
 
             {spaceProjects.length === 0 ? (
@@ -4011,7 +4083,7 @@ export default function HomePage() {
                         </p>
                       )}
 
-                      {project.link &&
+                      {linkHref(project.link) &&
                         (parseGithubRepo(project.link) ? (
                           <GithubRepoCard
                             repoRef={
@@ -4023,7 +4095,7 @@ export default function HomePage() {
                             <a
                               href={linkHref(project.link)}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noreferrer noopener"
                             >
                               Abrir link do projeto ↗
                             </a>
@@ -4035,13 +4107,22 @@ export default function HomePage() {
                           {counts.open} tarefa(s) aberta(s) de {counts.total}{" "}
                           vinculada(s)
                         </span>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => setView("board")}
-                        >
-                          Ver no board
-                        </button>
+                        <span className="project-footer-actions">
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => startEditProject(project)}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => setView("board")}
+                          >
+                            Ver no board
+                          </button>
+                        </span>
                       </div>
 
                       <label className="project-status-field">

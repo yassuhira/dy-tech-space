@@ -1,3 +1,4 @@
+use tauri::webview::NewWindowResponse;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 /// Endereço publicado do DY Tech Space. O app Windows é uma janela
@@ -37,6 +38,20 @@ pub fn run() {
                 .min_inner_size(420.0, 600.0)
                 .center()
                 .on_navigation(allow_navigation)
+                // Links com target="_blank" (projeto, material de estudo,
+                // nota, GitHub) pedem uma janela nova ao WebView2. Sem
+                // este tratador o clique não faz nada; aqui o endereço
+                // externo abre no navegador padrão, como na navegação
+                // comum, e nenhuma janela extra é criada no app.
+                .on_new_window(|url, _features| {
+                    if matches!(url.scheme(), "http" | "https" | "mailto") {
+                        let host = url.host_str().unwrap_or_default();
+                        if host != APP_HOST {
+                            let _ = open::that(url.as_str());
+                        }
+                    }
+                    NewWindowResponse::Deny
+                })
                 .build()?;
             Ok(())
         })

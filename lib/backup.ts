@@ -1,4 +1,5 @@
 import { normalizeDashboardPrefs } from "./dashboard";
+import { normalizeExternalUrl } from "./links";
 import {
   normalizeDateISO,
   normalizeMaterialUrl,
@@ -204,7 +205,7 @@ export function parseBackup(text: string): ParseBackupResult {
         : "ideia",
       nextStep: asString(project.nextStep),
       stack: asString(project.stack),
-      link: asString(project.link),
+      link: normalizeExternalUrl(project.link),
       createdAt: asString(project.createdAt, new Date(0).toISOString()),
     }));
   const projectById = new Map(projects.map((project) => [project.id, project]));

@@ -1,3 +1,4 @@
+import { normalizeExternalUrl } from "./links";
 import { supabase } from "./supabase";
 import {
   isTaskItemType,
@@ -167,7 +168,7 @@ function projectFromRow(row: ProjectRow): Project {
     status: row.status,
     nextStep: row.next_step,
     stack: row.stack,
-    link: row.link,
+    link: normalizeExternalUrl(row.link),
     createdAt: row.created_at,
   };
 }
@@ -255,7 +256,7 @@ function projectToRow(userId: string, project: Project) {
     status: project.status,
     next_step: project.nextStep,
     stack: project.stack,
-    link: project.link,
+    link: normalizeExternalUrl(project.link),
     created_at: project.createdAt,
   };
 }
@@ -638,6 +639,24 @@ export async function insertProject(userId: string, project: Project) {
     .from("projects")
     .insert(projectToRow(userId, project));
   check(error, "salvar o projeto na nuvem");
+}
+
+/** Edição completa do projeto/laboratório (todos os campos do formulário). */
+export async function updateProject(project: Project) {
+  const { error } = await client()
+    .from("projects")
+    .update({
+      title: project.title,
+      description: project.description,
+      area: project.area,
+      type: project.type,
+      status: project.status,
+      next_step: project.nextStep,
+      stack: project.stack,
+      link: normalizeExternalUrl(project.link),
+    })
+    .eq("id", project.id);
+  check(error, "salvar a edição do projeto na nuvem");
 }
 
 export async function updateProjectStatus(

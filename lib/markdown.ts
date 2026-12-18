@@ -13,6 +13,8 @@
  * embutido ficam de fora de propósito (simplicidade e segurança).
  */
 
+import { normalizeExternalUrl } from "./links";
+
 export type InlineToken =
   | { type: "text"; text: string }
   | { type: "strong"; children: InlineToken[] }
@@ -28,17 +30,10 @@ export type MarkdownBlock =
   | { type: "quote"; children: InlineToken[] }
   | { type: "hr" };
 
-/** Só http/https viram link; o resto é recusado e fica como texto. */
+/** Só http/https viram link (domínio sem protocolo ganha https://). */
 export function safeHttpUrl(value: string): string {
-  const trimmed = value.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return "";
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    return url.href;
-  } catch {
-    return "";
-  }
+  const normalized = normalizeExternalUrl(value);
+  return normalized.startsWith("mailto:") ? "" : normalized;
 }
 
 const INLINE_PATTERN =

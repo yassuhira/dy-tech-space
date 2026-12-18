@@ -1,3 +1,4 @@
+import { normalizeExternalUrl } from "./links";
 import { mondayOf, toISODate, todayISO } from "./work-items";
 import type { StudySession } from "./types";
 
@@ -43,27 +44,13 @@ export function normalizeSessionMinutes(value: unknown): number {
 }
 
 /**
- * Aceita link de material apenas http/https. Quem digita só o domínio
- * (ex.: exemplo.com/aula) ganha o https:// na frente; qualquer outro
- * esquema (javascript:, data:, file:) é recusado e vira "".
+ * Aceita link de material apenas http/https (domínio sem protocolo
+ * ganha https://). A regra mora em lib/links.ts e vale para todos os
+ * links do app.
  */
 export function normalizeMaterialUrl(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  const candidate = /^https?:\/\//i.test(trimmed)
-    ? trimmed
-    : /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(trimmed)
-      ? `https://${trimmed}`
-      : "";
-  if (!candidate) return "";
-  try {
-    const url = new URL(candidate);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-    return url.href;
-  } catch {
-    return "";
-  }
+  const normalized = normalizeExternalUrl(value);
+  return normalized.startsWith("mailto:") ? "" : normalized;
 }
 
 /** Valida uma data AAAA-MM-DD real; inválida ou ausente vira "". */
