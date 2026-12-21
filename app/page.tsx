@@ -14,6 +14,7 @@ import {
   isTaskRecurrence,
   currentSprintWeek,
   isTaskItemType,
+  matchesProjectFilter,
   nextSprintWeek,
   normalizeSprintWeek,
   normalizeTags,
@@ -42,6 +43,11 @@ import {
   type InlineToken,
 } from "@/lib/markdown";
 import { matchesSearch, normalizeSearchText } from "@/lib/search";
+import {
+  SPACE_NAME_MAX_LENGTH,
+  normalizeSpaceSymbol,
+  validateSpaceName,
+} from "@/lib/spaces";
 import {
   DASHBOARD_METRICS,
   DASHBOARD_WIDGETS,
@@ -515,6 +521,8 @@ export default function HomePage() {
   const [spaceDescription, setSpaceDescription] = useState("");
   const [spaceColor, setSpaceColor] = useState(COLOR_PRESETS[0]);
   const [spaceSymbol, setSpaceSymbol] = useState("");
+  const [spaceFormError, setSpaceFormError] = useState("");
+  const creatingSpaceRef = useRef(false);
 
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -553,6 +561,9 @@ export default function HomePage() {
   const [backlogSprint, setBacklogSprint] = useState<
     "all" | "current" | "next" | "none"
   >("all");
+  // Filtro de projeto compartilhado entre backlog e board:
+  // "all" = todos, "none" = sem projeto, senão o id do projeto.
+  const [projectFilter, setProjectFilter] = useState("all");
 
   const [planTitle, setPlanTitle] = useState("");
   const [planDescription, setPlanDescription] = useState("");
@@ -1151,6 +1162,9 @@ export default function HomePage() {
     const priorityWeight = { alta: 0, media: 1, baixa: 2 };
     return spaceTasks
       .filter((task) => {
+        if (!matchesProjectFilter(task, projectFilter)) {
+          return false;
+        }
         if (backlogStatus !== "all" && task.status !== backlogStatus) {
           return false;
         }
@@ -1215,6 +1229,7 @@ export default function HomePage() {
     backlogStatus,
     backlogTag,
     backlogType,
+    projectFilter,
     spaceProjects,
     spaceTasks,
   ]);
@@ -1509,10 +1524,17 @@ export default function HomePage() {
     setEditingTaskId("");
   }
 
-  function selectSpace(spaceId: string) {
+  /** Limpa buscas, filtros e formulários do espaço anterior. */
+  function resetSpaceScopedUi() {
     resetTaskForm();
+    resetProjectForm();
     setBacklogSearch("");
+    setBacklogStatus("all");
+    setBacklogType("all");
+    setBacklogPriority("all");
     setBacklogTag("all");
+    setBacklogSprint("all");
+    setProjectFilter("all");
     setSnippetSearch("");
     setSnippetLanguageFilter("all");
     setSnippetTagFilter("all");
@@ -1523,29 +1545,34 @@ export default function HomePage() {
     resetNoteForm();
     setSessionPlanId("");
     setSessionItemId("");
+  }
+
+  function selectSpace(spaceId: string) {
+    resetSpaceScopedUi();
     setState((current) => ({ ...current, selectedSpaceId: spaceId }));
   }
 
   function createSpace(event: FormEvent) {
     event.preventDefault();
+    // Clique duplo ou Enter repetido não cria dois espaços iguais.
+    if (creatingSpaceRef.current) return;
     const name = spaceName.trim();
-    if (!name) return;
-
-    const fallbackSymbol = name
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase();
+    const error = validateSpaceName(name, state.spaces);
+    if (error) {
+      setSpaceFormError(error);
+      return;
+    }
+    creatingSpaceRef.current = true;
     const space = {
       id: uid(),
       name,
       description: spaceDescription.trim() || "Espaço personalizado.",
       color: spaceColor,
-      symbol: (spaceSymbol.trim() || fallbackSymbol).slice(0, 2).toUpperCase(),
+      symbol: normalizeSpaceSymbol(spaceSymbol, name),
       createdAt: new Date().toISOString(),
     };
 
+    resetSpaceScopedUi();
     setState((current) => ({
       ...current,
       spaces: [...current.spaces, space],
@@ -1556,8 +1583,10 @@ export default function HomePage() {
     setSpaceDescription("");
     setSpaceSymbol("");
     setSpaceColor(COLOR_PRESETS[0]);
+    setSpaceFormError("");
     setShowSpaceForm(false);
     setView("dashboard");
+    creatingSpaceRef.current = false;
   }
 
   function deleteSpace(spaceId: string) {
@@ -1726,6 +1755,7 @@ export default function HomePage() {
       ),
     }));
     if (taskProjectId === project.id) setTaskProjectId("");
+    if (projectFilter === project.id) setProjectFilter("all");
     if (editingProjectId === project.id) resetProjectForm();
     syncCloud(() => cloud.deleteProject(project.id));
   }
@@ -3198,6 +3228,28 @@ export default function HomePage() {
     );
   }
 
+  /** Seletor do filtro de projeto, igual no backlog e no board. */
+  function renderProjectFilter(id: string) {
+    return (
+      <label>
+        Projeto
+        <select
+          id={id}
+          value={projectFilter}
+          onChange={(event) => setProjectFilter(event.target.value)}
+        >
+          <option value="all">Todos os projetos</option>
+          <option value="none">Sem projeto</option>
+          {spaceProjects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {PROJECT_TYPE_LABEL[project.type]}: {project.title}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
   function renderSpaceForm({
     heading,
     submitLabel,
@@ -3214,8 +3266,12 @@ export default function HomePage() {
           Nome
           <input
             value={spaceName}
-            onChange={(event) => setSpaceName(event.target.value)}
+            onChange={(event) => {
+              setSpaceName(event.target.value);
+              setSpaceFormError("");
+            }}
             placeholder="Como você quer chamar este espaço?"
+            maxLength={SPACE_NAME_MAX_LENGTH}
             required
             autoFocus
           />
@@ -3263,6 +3319,11 @@ export default function HomePage() {
             />
           ))}
         </div>
+        {spaceFormError && (
+          <p className="form-error" role="alert">
+            {spaceFormError}
+          </p>
+        )}
         <button type="submit" className="primary-button">
           {submitLabel}
         </button>
@@ -3724,6 +3785,7 @@ export default function HomePage() {
                   placeholder="Buscar por título, tipo, tag ou projeto"
                 />
               </label>
+              {renderProjectFilter("filtro-projeto-backlog")}
               <label>
                 Status
                 <select
@@ -4161,10 +4223,33 @@ export default function HomePage() {
           <section aria-label={`Board de ${selectedSpace.name}`}>
             {renderTaskForm()}
 
+            <div className="board-toolbar">
+              {renderProjectFilter("filtro-projeto-board")}
+              {projectFilter !== "all" && (
+                <p role="status">
+                  {
+                    spaceTasks.filter((task) =>
+                      matchesProjectFilter(task, projectFilter),
+                    ).length
+                  }{" "}
+                  item(ns) neste filtro.{" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setProjectFilter("all")}
+                  >
+                    Limpar filtro
+                  </button>
+                </p>
+              )}
+            </div>
+
             <div className="board">
               {COLUMNS.map((column) => {
                 const tasks = spaceTasks.filter(
-                  (task) => task.status === column.status,
+                  (task) =>
+                    task.status === column.status &&
+                    matchesProjectFilter(task, projectFilter),
                 );
                 return (
                   <section className="board-column" key={column.status}>
@@ -4177,7 +4262,11 @@ export default function HomePage() {
                     </header>
                     <div className="task-list">
                       {tasks.length === 0 ? (
-                        <p className="empty-state">Nenhuma tarefa aqui.</p>
+                        <p className="empty-state">
+                          {projectFilter === "all"
+                            ? "Nenhuma tarefa aqui."
+                            : "Nenhum item deste projeto nesta coluna."}
+                        </p>
                       ) : (
                         tasks.map((task) => {
                           const index = STATUS_ORDER.indexOf(task.status);

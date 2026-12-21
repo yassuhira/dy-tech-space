@@ -19,6 +19,21 @@ export const TASK_ITEM_TYPES: TaskItemType[] = [
   "pessoal",
 ];
 
+/**
+ * Filtro de projeto do backlog e do board: "all" mostra tudo, "none"
+ * só itens sem projeto e qualquer outro valor é o id do projeto.
+ */
+export type ProjectFilter = "all" | "none" | (string & {});
+
+export function matchesProjectFilter(
+  task: Pick<Task, "projectId">,
+  filter: ProjectFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "none") return !task.projectId;
+  return task.projectId === filter;
+}
+
 export function isTaskItemType(value: unknown): value is TaskItemType {
   return (
     typeof value === "string" &&

@@ -5,6 +5,7 @@ import {
   buildNextOccurrence,
   carryOverOpenTasks,
   currentSprintWeek,
+  matchesProjectFilter,
   mondayOf,
   nextOccurrenceDueDate,
   normalizeSprintWeek,
@@ -148,5 +149,19 @@ describe("recorrência", () => {
       buildNextOccurrence(task({}), "t4", "2026-12-17T10:00:00.000Z"),
       null,
     );
+  });
+});
+
+describe("filtro de projeto", () => {
+  test("all mostra tudo, none só sem projeto, id só daquele projeto", () => {
+    const linked = task({ projectId: "p1" });
+    const loose = task({ projectId: "" });
+    assert.equal(matchesProjectFilter(linked, "all"), true);
+    assert.equal(matchesProjectFilter(loose, "all"), true);
+    assert.equal(matchesProjectFilter(linked, "none"), false);
+    assert.equal(matchesProjectFilter(loose, "none"), true);
+    assert.equal(matchesProjectFilter(linked, "p1"), true);
+    assert.equal(matchesProjectFilter(linked, "p2"), false);
+    assert.equal(matchesProjectFilter(loose, "p1"), false);
   });
 });
