@@ -1,6 +1,6 @@
 [package]
 name = "dy-tech-space-desktop"
-version = "1.0.5"
+version = "1.0.6"
 description = "DY Tech Space para Windows"
 authors = ["Yassuhira"]
 edition = "2021"
