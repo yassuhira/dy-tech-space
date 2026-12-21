@@ -52,6 +52,10 @@ jobs:
 
       - name: Instalar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # O padrao da v3 inclui o pacote legado 'tools', removido pelo
+          # Google; sem este override o passo falha ao instalar o SDK.
+          packages: 'platform-tools'
 
       - name: Instalar componentes do SDK e aceitar licenças
         run: |
