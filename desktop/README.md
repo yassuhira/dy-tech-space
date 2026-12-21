@@ -1,6 +1,6 @@
 # DY Tech Space para Windows
 
-Aplicativo Windows baixável do DY Tech Space, feito com [Tauri v2](https://v2.tauri.app/): uma janela própria, com ícone DY e barra de título no visual do app, que abre o app publicado em <https://dy-tech-space.netlify.app> por dentro.
+Aplicativo Windows baixável do DY Tech Space, feito com [Tauri v2](https://v2.tauri.app/): uma janela própria, com ícone DY e barra de título no visual do app, que abre o app publicado em <https://dy-tech-space.yassulabs.workers.dev> por dentro.
 
 - **Mesma conta, mesmos dados:** o login acontece na própria tela do app, como no navegador. Nada de token ou senha guardados pelo aplicativo.
 - **Atualizações sem reinstalar:** como o conteúdo vem do site publicado, cada melhoria publicada na web aparece no app automaticamente. Só é preciso baixar um instalador novo se a própria janela do app mudar.

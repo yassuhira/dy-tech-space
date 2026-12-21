@@ -5,7 +5,7 @@ use tauri::{LogicalPosition, LogicalSize, WebviewUrl, WindowEvent};
 /// Endereço publicado do DY Tech Space. O app Windows é uma janela
 /// própria em volta do site: mesma conta, mesmos dados, e as
 /// atualizações do site chegam sem precisar reinstalar nada.
-const APP_HOST: &str = "dy-tech-space.netlify.app";
+const APP_HOST: &str = "dy-tech-space.yassulabs.workers.dev";
 
 /// Altura da barra de título própria (webview local no topo da janela).
 const TITLEBAR_HEIGHT: f64 = 40.0;

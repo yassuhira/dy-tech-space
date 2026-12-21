@@ -1,6 +1,6 @@
 # DY Tech Space para Android
 
-Aplicativo Android baixável do DY Tech Space, feito como **Trusted Web Activity (TWA)** com [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap): um APK leve, com ícone DY próprio, que abre o app publicado em <https://dy-tech-space.netlify.app> em tela cheia pelo motor do Chrome.
+Aplicativo Android baixável do DY Tech Space, feito como **Trusted Web Activity (TWA)** com [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap): um APK leve, com ícone DY próprio, que abre o app publicado em <https://dy-tech-space.yassulabs.workers.dev> em tela cheia pelo motor do Chrome.
 
 - **Mesma conta, mesmos dados:** o login acontece na própria tela do app, como no navegador. Nada de token ou senha guardados pelo aplicativo.
 - **Atualizações sem reinstalar:** como o conteúdo vem do site publicado, cada melhoria publicada na web aparece no app automaticamente. Só é preciso baixar um APK novo se a própria casca do app mudar (ícone, nome, versão).
@@ -18,7 +18,7 @@ Para atualizar: baixe o APK novo da Release e instale por cima, sem desinstalar 
 
 ## Verificação de domínio (assetlinks)
 
-Para o app abrir **sem a barra de endereço** do navegador, o site precisa provar que pertence ao mesmo dono do app. Isso é o arquivo [`public/.well-known/assetlinks.json`](../public/.well-known/assetlinks.json), publicado em `https://dy-tech-space.netlify.app/.well-known/assetlinks.json`, contendo o package id `com.dytechspace.app` e a **fingerprint SHA-256** da chave que assina o APK.
+Para o app abrir **sem a barra de endereço** do navegador, o site precisa provar que pertence ao mesmo dono do app. Isso é o arquivo [`public/.well-known/assetlinks.json`](../public/.well-known/assetlinks.json), publicado em `https://dy-tech-space.yassulabs.workers.dev/.well-known/assetlinks.json`, contendo o package id `com.dytechspace.app` e a **fingerprint SHA-256** da chave que assina o APK.
 
 Enquanto o arquivo estiver com o placeholder `SUBSTITUIR_PELO_SHA256_DA_CHAVE_DE_ASSINATURA`, a verificação falha e o app abre como uma aba do Chrome, **com a barra de endereço visível** — funciona igual, só fica menos parecido com um app. O workflow de build imprime a fingerprint correta no log e no resumo da execução; basta colar o valor no arquivo, publicar o site de novo e reabrir o app.
 

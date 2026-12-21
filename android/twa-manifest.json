@@ -20,12 +20,12 @@
   },
   "fingerprints": [],
   "generatorApp": "bubblewrap-cli",
-  "host": "dy-tech-space.netlify.app",
-  "iconUrl": "https://dy-tech-space.netlify.app/icons/icon-512.png",
+  "host": "dy-tech-space.yassulabs.workers.dev",
+  "iconUrl": "https://dy-tech-space.yassulabs.workers.dev/icons/icon-512.png",
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "launcherName": "DY Space",
-  "maskableIconUrl": "https://dy-tech-space.netlify.app/icons/icon-512.png",
+  "maskableIconUrl": "https://dy-tech-space.yassulabs.workers.dev/icons/icon-512.png",
   "minSdkVersion": 23,
   "name": "DY Tech Space",
   "navigationColor": "#0b0f17",
@@ -43,5 +43,5 @@
   "startUrl": "/",
   "themeColor": "#0b0f17",
   "themeColorDark": "#0b0f17",
-  "webManifestUrl": "https://dy-tech-space.netlify.app/manifest.webmanifest"
+  "webManifestUrl": "https://dy-tech-space.yassulabs.workers.dev/manifest.webmanifest"
 }
