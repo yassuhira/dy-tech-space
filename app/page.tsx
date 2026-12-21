@@ -2,6 +2,7 @@
 
 import { FormEvent, Fragment, ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 import AuthPanel from "@/components/AuthPanel";
+import InstallAppButton from "@/components/InstallAppButton";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
 import { normalizeExternalUrl } from "@/lib/links";
@@ -3430,6 +3431,8 @@ export default function HomePage() {
             <span>Seu espaço, suas regras</span>
           </div>
         </div>
+
+        <InstallAppButton />
 
         <div className="sidebar-heading">
           <span>Espaços</span>

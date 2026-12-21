@@ -45,7 +45,9 @@
       <button id="retry" type="button" hidden>Tentar de novo</button>
     </main>
     <script>
-      var APP_URL = "https://dy-tech-space.yassulabs.workers.dev";
+      // O marcador dy-app=windows avisa o site que ele já está
+      // dentro do app instalado (sem botão "Instalar app").
+      var APP_URL = "https://dy-tech-space.yassulabs.workers.dev/?dy-app=windows";
       var statusEl = document.getElementById("status");
       var retryBtn = document.getElementById("retry");
 

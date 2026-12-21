@@ -40,7 +40,7 @@
     "path": "./android.keystore"
   },
   "splashScreenFadeOutDuration": 300,
-  "startUrl": "/",
+  "startUrl": "/?dy-app=android",
   "themeColor": "#0b0f17",
   "themeColorDark": "#0b0f17",
   "webManifestUrl": "https://dy-tech-space.yassulabs.workers.dev/manifest.webmanifest"

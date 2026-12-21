@@ -3275,3 +3275,103 @@ body {
     min-height: 38px;
   }
 }
+
+/* Botão "Instalar app" em destaque no topo da barra lateral.
+   Mesmo acabamento denso do restante: superfície plana, borda
+   fina, azul DY sólido no botão principal. */
+.install-box {
+  margin: 0 4px 14px;
+}
+
+.install-row {
+  display: flex;
+  gap: 6px;
+}
+
+.install-button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #38bdf8;
+  border-radius: 5px;
+  background: #0284c7;
+  color: #fff;
+  font-weight: 700;
+}
+
+.install-button:hover {
+  filter: brightness(1.12);
+}
+
+.install-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.install-dismiss {
+  flex: 0 0 auto;
+  width: 38px;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.install-dismiss:hover {
+  border-color: #3d5a84;
+  background: var(--panel-strong);
+  color: var(--text);
+}
+
+.install-hint {
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.install-instructions {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgb(13 22 38 / 65%);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.install-instructions strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.88rem;
+}
+
+.install-instructions ol {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.install-instructions li + li {
+  margin-top: 3px;
+}
+
+/* Celular: alvo de toque confortável, como os demais botões. */
+@media (max-width: 620px) {
+  .install-button,
+  .install-dismiss {
+    min-height: 44px;
+  }
+
+  .install-dismiss {
+    width: 44px;
+  }
+}

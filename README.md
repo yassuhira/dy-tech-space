@@ -99,8 +99,13 @@ A partir daí, cada `git push` na branch principal publica uma nova versão auto
 
 ### 6. Instalar como aplicativo (PWA)
 
+O caminho mais fácil é o botão **Instalar app** no topo da barra lateral: no Chrome/Edge ele abre a instalação nativa com um clique; nos navegadores que não oferecem esse prompt (Safari, Firefox), ele mostra as instruções manuais do aparelho. O botão some sozinho quando o app já está instalado (ou dentro do app Windows/APK) e pode ser dispensado pelo "×", voltando após 30 dias.
+
+Manual, se preferir:
+
 - **Android:** abra o endereço do app no Chrome, toque no menu de três pontos e escolha **Instalar app** (ou **Adicionar à tela inicial**).
 - **PC:** abra o endereço no Chrome ou Edge e clique no ícone de instalação na barra de endereço.
+- **iPhone/iPad:** abra o endereço no Safari, toque em **Compartilhar** e escolha **Adicionar à Tela de Início**.
 
 Depois de instalar, entre com a mesma conta nos dois aparelhos: os dados são os mesmos, sincronizados pelo banco.
 
