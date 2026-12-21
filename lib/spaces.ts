@@ -1,18 +1,18 @@
 import { normalizeSearchText } from "./search";
-import type { Space } from "./types";
 
 /** Limite do nome do espaço: cabe na barra lateral e no cabeçalho. */
 export const SPACE_NAME_MAX_LENGTH = 80;
 
 /**
- * Valida o nome de um espaço novo. Devolve a mensagem de erro para a
+ * Valida o nome de um espaço (novo ou em edição; na edição, o próprio espaço fica fora da checagem de duplicidade). Devolve a mensagem de erro para a
  * tela, ou "" quando está tudo certo. Nome só com espaços e nome
  * repetido (ignorando caixa e acentos) são recusados com explicação,
  * em vez de o formulário simplesmente não fazer nada.
  */
 export function validateSpaceName(
   rawName: string,
-  existingSpaces: Pick<Space, "name">[],
+  existingSpaces: Array<{ name: string; id?: string }>,
+  excludeSpaceId = "",
 ): string {
   const name = rawName.trim();
   if (!name) {
@@ -23,7 +23,9 @@ export function validateSpaceName(
   }
   const normalized = normalizeSearchText(name);
   const duplicate = existingSpaces.some(
-    (space) => normalizeSearchText(space.name.trim()) === normalized,
+    (space) =>
+      space.id !== excludeSpaceId &&
+      normalizeSearchText(space.name.trim()) === normalized,
   );
   if (duplicate) {
     return `Já existe um espaço chamado "${name}". Escolha outro nome para não confundir os dois.`;

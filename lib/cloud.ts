@@ -627,6 +627,20 @@ export async function insertSpace(userId: string, space: Space) {
   check(error, "salvar o espaço na nuvem");
 }
 
+/** Edição completa do espaço (nome, descrição, cor e símbolo). */
+export async function updateSpace(space: Space) {
+  const { error } = await client()
+    .from("spaces")
+    .update({
+      name: space.name,
+      description: space.description,
+      color: space.color,
+      symbol: space.symbol,
+    })
+    .eq("id", space.id);
+  check(error, "salvar a edição do espaço na nuvem");
+}
+
 export async function deleteSpace(spaceId: string) {
   // Projetos, tarefas, planos e snippets do espaço somem junto pelo
   // "on delete cascade" das chaves estrangeiras no schema.

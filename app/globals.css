@@ -255,6 +255,7 @@ button:disabled {
   font-size: 0.78rem;
 }
 
+.edit-space,
 .delete-space,
 .delete-button {
   border: 0;
@@ -264,10 +265,20 @@ button:disabled {
   line-height: 1;
 }
 
+.edit-space,
 .delete-space {
   width: 34px;
   flex: 0 0 auto;
   border-radius: 12px;
+}
+
+.edit-space {
+  font-size: 1rem;
+}
+
+.edit-space:hover {
+  color: var(--accent);
+  background: rgb(56 189 248 / 12%);
 }
 
 .delete-space:hover,

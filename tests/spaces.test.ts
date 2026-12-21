@@ -24,6 +24,20 @@ describe("criação de espaços", () => {
     assert.equal(validateSpaceName("a".repeat(80), []), "");
   });
 
+  test("na edição, o próprio espaço não conta como duplicado", () => {
+    const existing = [
+      { id: "espaco-1", name: "Programação" },
+      { id: "espaco-2", name: "Redes" },
+    ];
+    // Manter o nome (ou só mudar caixa/acento) é permitido.
+    assert.equal(validateSpaceName("Programação", existing, "espaco-1"), "");
+    assert.equal(validateSpaceName("programacao", existing, "espaco-1"), "");
+    // Renomear para o nome de outro espaço continua recusado.
+    assert.match(validateSpaceName("redes", existing, "espaco-1"), /Já existe/);
+    // Sem excluir ninguém, o comportamento de criação não muda.
+    assert.match(validateSpaceName("Programação", existing), /Já existe/);
+  });
+
   test("símbolo padrão usa as iniciais sem quebrar emoji", () => {
     assert.equal(fallbackSpaceSymbol("Ambiente de TI"), "AD");
     assert.equal(fallbackSpaceSymbol("Redes"), "R");

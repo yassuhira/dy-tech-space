@@ -76,6 +76,7 @@ import type {
   ProjectStatus,
   ProjectType,
   Snippet,
+  Space,
   StudyItem,
   StudyItemStatus,
   StudyPlan,
@@ -522,7 +523,8 @@ export default function HomePage() {
   const [spaceColor, setSpaceColor] = useState(COLOR_PRESETS[0]);
   const [spaceSymbol, setSpaceSymbol] = useState("");
   const [spaceFormError, setSpaceFormError] = useState("");
-  const creatingSpaceRef = useRef(false);
+  const [editingSpaceId, setEditingSpaceId] = useState("");
+  const savingSpaceRef = useRef(false);
 
   const [projectTitle, setProjectTitle] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
@@ -1548,30 +1550,84 @@ export default function HomePage() {
   }
 
   function selectSpace(spaceId: string) {
+    // Trocar de espaço no meio de uma edição cancela a edição, para
+    // os dados de um espaço não vazarem para o formulário do outro.
+    if (editingSpaceId && editingSpaceId !== spaceId) {
+      resetSpaceForm();
+      setShowSpaceForm(false);
+    }
     resetSpaceScopedUi();
     setState((current) => ({ ...current, selectedSpaceId: spaceId }));
   }
 
-  function createSpace(event: FormEvent) {
+  function resetSpaceForm() {
+    setEditingSpaceId("");
+    setSpaceName("");
+    setSpaceDescription("");
+    setSpaceSymbol("");
+    setSpaceColor(COLOR_PRESETS[0]);
+    setSpaceFormError("");
+  }
+
+  function startEditSpace(space: Space) {
+    setEditingSpaceId(space.id);
+    setSpaceName(space.name);
+    setSpaceDescription(space.description);
+    setSpaceSymbol(space.symbol);
+    setSpaceColor(space.color);
+    setSpaceFormError("");
+    setShowSpaceForm(true);
+    document
+      .getElementById("formulario-espaco")
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  /** Cria um espaço novo ou salva a edição aberta no formulário. */
+  function saveSpace(event: FormEvent) {
     event.preventDefault();
-    // Clique duplo ou Enter repetido não cria dois espaços iguais.
-    if (creatingSpaceRef.current) return;
+    // Clique duplo ou Enter repetido não cria nem salva duas vezes.
+    if (savingSpaceRef.current) return;
     const name = spaceName.trim();
-    const error = validateSpaceName(name, state.spaces);
+    const error = validateSpaceName(name, state.spaces, editingSpaceId);
     if (error) {
       setSpaceFormError(error);
       return;
     }
-    creatingSpaceRef.current = true;
-    const space = {
-      id: uid(),
+    savingSpaceRef.current = true;
+    const fields = {
       name,
       description: spaceDescription.trim() || "Espaço personalizado.",
       color: spaceColor,
       symbol: normalizeSpaceSymbol(spaceSymbol, name),
-      createdAt: new Date().toISOString(),
     };
 
+    if (editingSpaceId) {
+      const updated = state.spaces.find((space) => space.id === editingSpaceId);
+      if (!updated) {
+        savingSpaceRef.current = false;
+        resetSpaceForm();
+        setShowSpaceForm(false);
+        return;
+      }
+      const space = { ...updated, ...fields };
+      setState((current) => ({
+        ...current,
+        spaces: current.spaces.map((item) =>
+          item.id === space.id ? space : item,
+        ),
+      }));
+      syncCloud(() => cloud.updateSpace(space));
+      resetSpaceForm();
+      setShowSpaceForm(false);
+      savingSpaceRef.current = false;
+      return;
+    }
+
+    const space = {
+      id: uid(),
+      ...fields,
+      createdAt: new Date().toISOString(),
+    };
     resetSpaceScopedUi();
     setState((current) => ({
       ...current,
@@ -1579,14 +1635,10 @@ export default function HomePage() {
       selectedSpaceId: space.id,
     }));
     syncCloud((userId) => cloud.insertSpace(userId, space));
-    setSpaceName("");
-    setSpaceDescription("");
-    setSpaceSymbol("");
-    setSpaceColor(COLOR_PRESETS[0]);
-    setSpaceFormError("");
+    resetSpaceForm();
     setShowSpaceForm(false);
     setView("dashboard");
-    creatingSpaceRef.current = false;
+    savingSpaceRef.current = false;
   }
 
   function deleteSpace(spaceId: string) {
@@ -1603,7 +1655,10 @@ export default function HomePage() {
 
     setTaskProjectId("");
     setSnippetSearch("");
-    setShowSpaceForm(false);
+    if (editingSpaceId === spaceId) {
+      resetSpaceForm();
+      setShowSpaceForm(false);
+    }
     if (isLastSpace) setView("dashboard");
     setState((current) => {
       const spaces = current.spaces.filter((item) => item.id !== spaceId);
@@ -1644,10 +1699,7 @@ export default function HomePage() {
     setState(emptyState);
     setView("dashboard");
     setShowSpaceForm(false);
-    setSpaceName("");
-    setSpaceDescription("");
-    setSpaceSymbol("");
-    setSpaceColor(COLOR_PRESETS[0]);
+    resetSpaceForm();
     setTaskProjectId("");
     setSnippetSearch("");
     setItemDrafts({});
@@ -3260,7 +3312,11 @@ export default function HomePage() {
     className: string;
   }) {
     return (
-      <form className={`panel-form ${className}`} onSubmit={createSpace}>
+      <form
+        id="formulario-espaco"
+        className={`panel-form ${className}`}
+        onSubmit={saveSpace}
+      >
         <h2>{heading}</h2>
         <label>
           Nome
@@ -3327,6 +3383,18 @@ export default function HomePage() {
         <button type="submit" className="primary-button">
           {submitLabel}
         </button>
+        {editingSpaceId && (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              resetSpaceForm();
+              setShowSpaceForm(false);
+            }}
+          >
+            Cancelar edição
+          </button>
+        )}
       </form>
     );
   }
@@ -3369,7 +3437,10 @@ export default function HomePage() {
             <button
               type="button"
               className="icon-button"
-              onClick={() => setShowSpaceForm((value) => !value)}
+              onClick={() => {
+                resetSpaceForm();
+                setShowSpaceForm((value) => !value);
+              }}
               aria-label="Criar novo espaço"
               aria-expanded={showSpaceForm}
             >
@@ -3415,6 +3486,15 @@ export default function HomePage() {
                 </button>
                 <button
                   type="button"
+                  className="edit-space"
+                  onClick={() => startEditSpace(space)}
+                  aria-label={`Editar espaço ${space.name}`}
+                  title="Editar espaço"
+                >
+                  ✎
+                </button>
+                <button
+                  type="button"
                   className="delete-space"
                   onClick={() => deleteSpace(space.id)}
                   aria-label={`Excluir espaço ${space.name}`}
@@ -3429,8 +3509,10 @@ export default function HomePage() {
 
         {showSpaceForm &&
           renderSpaceForm({
-            heading: "Novo espaço",
-            submitLabel: "Criar espaço",
+            heading: editingSpaceId ? "Editar espaço" : "Novo espaço",
+            submitLabel: editingSpaceId
+              ? "Salvar alterações"
+              : "Criar espaço",
             className: "space-form",
           })}
 
