@@ -92,7 +92,7 @@ button:disabled {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width, 296px) 7px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -3373,5 +3373,130 @@ body {
 
   .install-dismiss {
     width: 44px;
+  }
+}
+
+/* ---------------- Barra lateral redimensionável ----------------
+   Alça discreta na borda direita da barra de espaços: arrastar
+   muda a largura (220–420px, padrão 296px), duplo clique volta ao
+   padrão e as setas do teclado ajustam com a alça focada. A largura
+   escolhida fica salva neste aparelho. */
+
+.sidebar {
+  border-right: 0;
+}
+
+.sidebar-resize-handle {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  cursor: col-resize;
+  touch-action: none;
+  background:
+    linear-gradient(var(--border), var(--border)) center / 1px 100%
+      no-repeat;
+}
+
+.sidebar-resize-handle:hover,
+.sidebar-resize-handle:focus-visible,
+.app-shell.resizing-sidebar .sidebar-resize-handle {
+  background:
+    linear-gradient(var(--accent), var(--accent)) center / 2px 100%
+      no-repeat;
+}
+
+.sidebar-resize-handle:focus-visible {
+  outline: 2px solid rgb(56 189 248 / 70%);
+  outline-offset: -2px;
+}
+
+/* Durante o arrasto, nada de selecionar texto nem trocar o cursor. */
+.app-shell.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.app-shell.resizing-sidebar * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+/* Revisão de tamanhos da barra lateral: os botões de ação ocupavam
+   largura demais e o nome do espaço cortava cedo. No desktop eles
+   ficam compactos; no celular o toque continua confortável. */
+.icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.edit-space,
+.delete-space {
+  width: 30px;
+  min-height: 32px;
+}
+
+.space-button {
+  gap: 8px;
+  padding: 7px 6px 7px 8px;
+}
+
+.space-text {
+  flex: 1;
+}
+
+/* Formulário de espaço: campos sempre dentro da barra, mesmo na
+   largura mínima. Símbolo estreito, cor com respiro, presets
+   quebrando de linha se faltar espaço. */
+.space-form {
+  min-width: 0;
+}
+
+.space-form label {
+  min-width: 0;
+}
+
+.space-form input,
+.space-form textarea {
+  min-width: 0;
+}
+
+.space-form .form-grid {
+  grid-template-columns: minmax(64px, 0.75fr) minmax(92px, 1.25fr);
+  gap: 8px;
+}
+
+.space-form .color-presets {
+  flex-wrap: wrap;
+}
+
+.space-form .color-presets button {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+
+/* Celular/tablet estreito: a barra vira topo, sem alça, e os
+   alvos de toque voltam ao tamanho confortável. */
+@media (max-width: 900px) {
+  .app-shell {
+    display: block;
+  }
+
+  .sidebar-resize-handle {
+    display: none;
+  }
+
+  .sidebar {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 620px) {
+  .icon-button,
+  .edit-space,
+  .delete-space {
+    width: 38px;
+    min-width: 38px;
+    min-height: 38px;
   }
 }

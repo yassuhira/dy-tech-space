@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Fragment, ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, Fragment, KeyboardEvent, PointerEvent, ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 import AuthPanel from "@/components/AuthPanel";
 import InstallAppButton from "@/components/InstallAppButton";
 import * as cloud from "@/lib/cloud";
@@ -44,6 +44,15 @@ import {
   type InlineToken,
 } from "@/lib/markdown";
 import { matchesSearch, normalizeSearchText } from "@/lib/search";
+import {
+  SIDEBAR_DEFAULT_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_WIDTH_STORAGE_KEY,
+  parseSidebarWidth,
+  sidebarWidthFromDrag,
+  sidebarWidthFromKey,
+} from "@/lib/sidebar";
 import {
   SPACE_NAME_MAX_LENGTH,
   normalizeSpaceSymbol,
@@ -497,6 +506,79 @@ export default function HomePage() {
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [showSpaceForm, setShowSpaceForm] = useState(false);
+
+  // Largura da barra lateral: arrastável na borda direita e lembrada
+  // neste aparelho. Começa no padrão e restaura o valor salvo ao abrir.
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  const [resizingSidebar, setResizingSidebar] = useState(false);
+  const sidebarWidthRestoredRef = useRef(false);
+  const sidebarDragRef = useRef<{ startX: number; startWidth: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    try {
+      setSidebarWidth(
+        parseSidebarWidth(
+          window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY),
+        ),
+      );
+    } catch {
+      // Sem acesso ao localStorage, fica a largura padrão.
+    }
+    sidebarWidthRestoredRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!sidebarWidthRestoredRef.current) return;
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_WIDTH_STORAGE_KEY,
+        String(sidebarWidth),
+      );
+    } catch {
+      // Preferência visual: se não der para salvar, o app segue normal.
+    }
+  }, [sidebarWidth]);
+
+  function startSidebarResize(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    sidebarDragRef.current = {
+      startX: event.clientX,
+      startWidth: sidebarWidth,
+    };
+    setResizingSidebar(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveSidebarResize(event: PointerEvent<HTMLDivElement>) {
+    const drag = sidebarDragRef.current;
+    if (!drag) return;
+    setSidebarWidth(
+      sidebarWidthFromDrag(drag.startWidth, drag.startX, event.clientX),
+    );
+  }
+
+  function endSidebarResize(event: PointerEvent<HTMLDivElement>) {
+    if (!sidebarDragRef.current) return;
+    sidebarDragRef.current = null;
+    setResizingSidebar(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function resizeSidebarWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    const next = sidebarWidthFromKey(
+      sidebarWidth,
+      event.key,
+      event.shiftKey,
+    );
+    if (next === null) return;
+    event.preventDefault();
+    setSidebarWidth(next);
+  }
 
   // Modo nuvem (Supabase configurado) x modo local (sem configuração).
   const cloudMode = isCloudConfigured;
@@ -3417,7 +3499,10 @@ export default function HomePage() {
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell ${resizingSidebar ? "resizing-sidebar" : ""}`}
+      style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
+    >
       <a className="skip-link" href="#conteudo-principal">
         Pular para o conteúdo
       </a>
@@ -3645,6 +3730,24 @@ export default function HomePage() {
           </>
         )}
       </aside>
+
+      <div
+        className="sidebar-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Redimensionar barra lateral"
+        aria-valuemin={SIDEBAR_MIN_WIDTH}
+        aria-valuemax={SIDEBAR_MAX_WIDTH}
+        aria-valuenow={sidebarWidth}
+        title="Arraste para redimensionar a barra lateral. Duplo clique volta ao tamanho padrão."
+        tabIndex={0}
+        onPointerDown={startSidebarResize}
+        onPointerMove={moveSidebarResize}
+        onPointerUp={endSidebarResize}
+        onPointerCancel={endSidebarResize}
+        onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}
+        onKeyDown={resizeSidebarWithKeyboard}
+      />
 
       <main className="main-content" id="conteudo-principal" tabIndex={-1}>
         {cloudError && (
