@@ -2,6 +2,11 @@
 
 import { CSSProperties, FormEvent, Fragment, KeyboardEvent, PointerEvent, ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 import AuthPanel from "@/components/AuthPanel";
+import {
+  RECOVERY_FLAG_KEY,
+  isMissingDeleteFunctionError,
+  matchesDeleteConfirmation,
+} from "@/lib/account";
 import InstallAppButton from "@/components/InstallAppButton";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
@@ -585,6 +590,14 @@ export default function HomePage() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(
     null,
   );
+  // Sessão vinda do link/código de recuperação: mostra a tela de nova senha
+  // em vez de abrir o app direto.
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [cloudError, setCloudError] = useState("");
   const [importCandidate, setImportCandidate] = useState<AppState | null>(
     null,
@@ -768,7 +781,15 @@ export default function HomePage() {
       const sessionUser = data.session?.user;
       if (sessionUser) {
         setUser({ id: sessionUser.id, email: sessionUser.email ?? "" });
-        void loadForUser(sessionUser.id);
+        if (
+          window.location.hash.includes("type=recovery") ||
+          window.sessionStorage.getItem(RECOVERY_FLAG_KEY)
+        ) {
+          setPasswordRecovery(true);
+          setLoaded(true);
+        } else {
+          void loadForUser(sessionUser.id);
+        }
       } else if (active) {
         setLoaded(true);
       }
@@ -780,11 +801,18 @@ export default function HomePage() {
       const sessionUser = session?.user;
       if (sessionUser) {
         setUser({ id: sessionUser.id, email: sessionUser.email ?? "" });
-        if (event === "SIGNED_IN") {
+        if (
+          event === "PASSWORD_RECOVERY" ||
+          window.sessionStorage.getItem(RECOVERY_FLAG_KEY)
+        ) {
+          setPasswordRecovery(true);
+          setLoaded(true);
+        } else if (event === "SIGNED_IN") {
           setLoaded(false);
           void loadForUser(sessionUser.id);
         }
       } else {
+        setPasswordRecovery(false);
         setUser(null);
         setState(emptyState);
         setImportCandidate(null);
@@ -836,6 +864,63 @@ export default function HomePage() {
 
   async function signOut() {
     await supabase?.auth.signOut();
+  }
+
+  /**
+   * Exclui a própria conta e todos os dados dela. Confirmação forte: digitar
+   * o e-mail da conta e a senha atual (reauthentica antes de excluir). A
+   * exclusão em si é a função delete_own_account no banco
+   * (supabase/conta.sql), que só apaga a conta de quem está logado.
+   */
+  async function deleteAccount(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || !user || deleteBusy) return;
+    setDeleteError("");
+    if (!matchesDeleteConfirmation(deleteEmail, user.email)) {
+      setDeleteError(
+        "Digite o e-mail exato desta conta para confirmar a exclusão.",
+      );
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      const { error: reauthError } =
+        await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: deletePassword,
+        });
+      if (reauthError) {
+        setDeleteError(
+          "Senha incorreta. A conta não foi excluída. Confira e tente de novo.",
+        );
+        return;
+      }
+      const { error: deleteErrorRpc } = await supabase.rpc(
+        "delete_own_account",
+      );
+      if (deleteErrorRpc) {
+        setDeleteError(
+          isMissingDeleteFunctionError(deleteErrorRpc.message)
+            ? "A exclusão ainda não está ativada no banco. Rode o script supabase/conta.sql no SQL Editor do Supabase e tente de novo. Nada foi excluído."
+            : `Não foi possível excluir a conta. Nada foi excluído. Detalhe: ${deleteErrorRpc.message}`,
+        );
+        return;
+      }
+      window.localStorage.removeItem(`${IMPORTED_KEY_PREFIX}${user.id}`);
+      setDeletePassword("");
+      setDeleteEmail("");
+      setShowDeleteAccount(false);
+      // A conta não existe mais: encerra a sessão local e volta à entrada.
+      await supabase.auth.signOut({ scope: "local" });
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? `Não foi possível excluir a conta. Nada foi excluído. Detalhe: ${err.message}`
+          : "Não foi possível excluir a conta. Nada foi excluído.",
+      );
+    } finally {
+      setDeleteBusy(false);
+    }
   }
 
   async function importLocalData() {
@@ -3493,6 +3578,21 @@ export default function HomePage() {
     );
   }
 
+  // Recuperação de senha: sessão temporária do link/código mostra a tela
+  // de definir a nova senha antes de abrir o app.
+  if (cloudMode && passwordRecovery) {
+    return (
+      <AuthPanel
+        initialMode="reset"
+        onPasswordResetDone={() => {
+          // Recarrega limpo (sem o hash do link de recuperação), já logado
+          // com a nova senha, e o app carrega os dados normalmente.
+          window.location.replace(window.location.pathname);
+        }}
+      />
+    );
+  }
+
   // Modo nuvem sem login: só a tela de entrada, nenhum dado aparece.
   if (cloudMode && !user) {
     return <AuthPanel />;
@@ -3711,6 +3811,80 @@ export default function HomePage() {
             <button type="button" className="reset-button" onClick={signOut}>
               Sair da conta
             </button>
+            {!showDeleteAccount ? (
+              <button
+                type="button"
+                className="reset-button delete-account-button"
+                onClick={() => {
+                  setShowDeleteAccount(true);
+                  setDeleteError("");
+                }}
+              >
+                Excluir minha conta
+              </button>
+            ) : (
+              <form
+                className="delete-account-form"
+                onSubmit={(event) => void deleteAccount(event)}
+              >
+                <p>
+                  Excluir a conta apaga <strong>todos</strong> os espaços,
+                  projetos, tarefas, estudos, notas e snippets dela, sem
+                  volta. Exporte um backup antes, se quiser guardar algo.
+                </p>
+                <label>
+                  Digite o e-mail da conta
+                  <input
+                    type="email"
+                    value={deleteEmail}
+                    onChange={(event) => setDeleteEmail(event.target.value)}
+                    placeholder={user?.email}
+                    autoComplete="email"
+                    required
+                  />
+                </label>
+                <label>
+                  Sua senha atual
+                  <input
+                    type="password"
+                    value={deletePassword}
+                    onChange={(event) =>
+                      setDeletePassword(event.target.value)
+                    }
+                    placeholder="Senha da conta"
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+                {deleteError && (
+                  <p className="form-error" role="alert">
+                    {deleteError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="secondary-button backup-danger"
+                  disabled={deleteBusy}
+                >
+                  {deleteBusy
+                    ? "Excluindo conta..."
+                    : "Excluir conta e todos os dados"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={deleteBusy}
+                  onClick={() => {
+                    setShowDeleteAccount(false);
+                    setDeleteEmail("");
+                    setDeletePassword("");
+                    setDeleteError("");
+                  }}
+                >
+                  Cancelar
+                </button>
+              </form>
+            )}
           </div>
         ) : (
           <>

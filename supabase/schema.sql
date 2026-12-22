@@ -803,3 +803,31 @@ drop policy if exists "user_preferences_delete_own"
 create policy "user_preferences_delete_own" on public.user_preferences
   for delete to authenticated
   using (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------
+-- Exclusão da própria conta (botão "Excluir minha conta" do app).
+-- Mesmo conteúdo de supabase/conta.sql, para instalações novas já nascerem
+-- com a função. Ela apaga somente a conta de quem está logado
+-- (auth.uid()), sem receber parâmetro; os dados somem junto pelo
+-- "on delete cascade" das tabelas acima.
+-- ---------------------------------------------------------------------
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+begin
+  if current_user_id is null then
+    raise exception 'É preciso estar logado para excluir a própria conta.';
+  end if;
+
+  delete from auth.users where id = current_user_id;
+end;
+$$;
+
+revoke all on function public.delete_own_account() from public;
+revoke all on function public.delete_own_account() from anon;
+grant execute on function public.delete_own_account() to authenticated;
