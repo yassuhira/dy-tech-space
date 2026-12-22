@@ -455,13 +455,6 @@ export default function AuthPanel({
                   >
                     Esqueci minha senha
                   </button>
-                  <button
-                    type="button"
-                    className="auth-link"
-                    onClick={() => switchMode("confirm")}
-                  >
-                    Confirmar e-mail da conta
-                  </button>
                 </>
               )}
               {mode === "confirm" && (
