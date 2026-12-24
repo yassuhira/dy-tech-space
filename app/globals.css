@@ -4084,3 +4084,660 @@ textarea:focus {
     transform: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Refinamento desktop (v1.2.0)                                        */
+/* Mesmos conceitos da sprint mobile, agora no site/PC: Notion e       */
+/* Superhuman para clareza, velocidade e microinterações; Apple para   */
+/* hierarquia e acabamento. Escopo fechado em telas largas com hover   */
+/* real, para o mobile 1.1.0 não regredir. Densidade Azure DevOps      */
+/* preservada: nada muda de tamanho, só de acabamento e movimento.     */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 901px) and (hover: hover) {
+  /* Mesh gradient um pouco mais presente no desktop, ainda contido. */
+  body {
+    background:
+      radial-gradient(900px 520px at 88% -12%, rgb(14 165 233 / 13%), transparent 65%),
+      radial-gradient(760px 520px at -12% 112%, rgb(99 102 241 / 10%), transparent 65%),
+      radial-gradient(560px 380px at 55% 118%, rgb(56 189 248 / 6%), transparent 70%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgb(56 189 248 / 32%);
+    color: #ffffff;
+  }
+
+  /* Barra lateral de vidro sobre o mesh, com profundidade sutil. */
+  .sidebar {
+    background: linear-gradient(180deg, rgb(16 24 40 / 82%), rgb(11 17 29 / 88%));
+    backdrop-filter: blur(16px) saturate(1.35);
+    -webkit-backdrop-filter: blur(16px) saturate(1.35);
+    box-shadow: 12px 0 32px rgb(0 0 0 / 22%);
+  }
+
+  .brand-mark {
+    box-shadow: 0 6px 18px rgb(14 165 233 / 28%);
+    transition: transform 220ms var(--ease-spring);
+  }
+
+  .brand:hover .brand-mark {
+    transform: translateY(-1px) scale(1.04);
+  }
+
+  /* Espaços: hover desliza de leve, ativo ganha fio de luz à esquerda. */
+  .space-row {
+    position: relative;
+    transition:
+      background-color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out),
+      transform 180ms var(--ease-spring);
+  }
+
+  .space-row:hover {
+    transform: translateX(2px);
+  }
+
+  .space-row.active {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+
+  .edit-space,
+  .delete-space {
+    opacity: 0;
+    transition: opacity 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+  }
+
+  .space-row:hover .edit-space,
+  .space-row:hover .delete-space,
+  .space-row:focus-within .edit-space,
+  .space-row:focus-within .delete-space {
+    opacity: 1;
+  }
+
+  /* Cabeçalho com acabamento: símbolo com sombra da própria cor. */
+  .header-symbol {
+    box-shadow: 0 8px 22px rgb(0 0 0 / 35%), inset 0 1px 0 rgb(255 255 255 / 18%);
+  }
+
+  /* Abas: sublinhado que cresce a partir do centro no hover. */
+  .view-tabs button {
+    position: relative;
+    transition: color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  }
+
+  .view-tabs button::after {
+    content: "";
+    position: absolute;
+    right: 50%;
+    bottom: -1px;
+    left: 50%;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: right 200ms var(--ease-out), left 200ms var(--ease-out);
+  }
+
+  .view-tabs button:hover::after,
+  .view-tabs button[aria-selected="true"]::after {
+    right: 8px;
+    left: 8px;
+  }
+
+  /* Botões: primário com gradiente e brilho contidos, hover que sobe. */
+  .primary-button,
+  .install-button,
+  .auth-submit {
+    background: linear-gradient(180deg, #38bdf8, #0284c7);
+    box-shadow: 0 4px 14px rgb(14 165 233 / 26%), inset 0 1px 0 rgb(255 255 255 / 22%);
+  }
+
+  .primary-button:hover:not(:disabled),
+  .install-button:hover:not(:disabled),
+  .auth-submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 7px 20px rgb(14 165 233 / 34%), inset 0 1px 0 rgb(255 255 255 / 22%);
+  }
+
+  .secondary-button:hover:not(:disabled),
+  .text-button:hover:not(:disabled),
+  .icon-button:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  /* Cards e painéis: profundidade discreta e hover com elevação curta. */
+  .content-card,
+  .metric-card,
+  .project-card,
+  .plan-card,
+  .note-card,
+  .snippet-card,
+  .task-card,
+  .github-card {
+    box-shadow: 0 1px 2px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 3%);
+    transition:
+      border-color 180ms var(--ease-out),
+      box-shadow 220ms var(--ease-out),
+      transform 220ms var(--ease-spring);
+  }
+
+  .metric-card:hover,
+  .project-card:hover,
+  .plan-card:hover,
+  .note-card:hover,
+  .snippet-card:hover,
+  .task-card:hover {
+    border-color: #33507c;
+    box-shadow: 0 10px 26px rgb(0 0 0 / 32%), inset 0 1px 0 rgb(255 255 255 / 4%);
+    transform: translateY(-2px);
+  }
+
+  /* Métrica ganha fio de luz superior no hover, sem mudar a altura. */
+  .metric-card {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .metric-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+    transition: opacity 220ms var(--ease-out);
+  }
+
+  .metric-card:hover::before {
+    opacity: 0.85;
+  }
+
+  /* Entrada em cascata curta das grades, só transform/opacity (GPU).
+     O atraso é limitado aos primeiros itens para não atrasar a leitura. */
+  @keyframes card-enter {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .metric-grid > *,
+  .projects-grid > *,
+  .plans-grid > *,
+  .notes-grid > *,
+  .snippets-grid > *,
+  .dashboard-widgets > * {
+    animation: card-enter 360ms var(--ease-out) both;
+  }
+
+  .metric-grid > :nth-child(2),
+  .projects-grid > :nth-child(2),
+  .plans-grid > :nth-child(2),
+  .notes-grid > :nth-child(2),
+  .snippets-grid > :nth-child(2),
+  .dashboard-widgets > :nth-child(2) { animation-delay: 40ms; }
+  .metric-grid > :nth-child(3),
+  .projects-grid > :nth-child(3),
+  .plans-grid > :nth-child(3),
+  .notes-grid > :nth-child(3),
+  .snippets-grid > :nth-child(3),
+  .dashboard-widgets > :nth-child(3) { animation-delay: 80ms; }
+  .metric-grid > :nth-child(4),
+  .projects-grid > :nth-child(4),
+  .plans-grid > :nth-child(4),
+  .notes-grid > :nth-child(4),
+  .snippets-grid > :nth-child(4),
+  .dashboard-widgets > :nth-child(4) { animation-delay: 120ms; }
+  .metric-grid > :nth-child(n + 5),
+  .projects-grid > :nth-child(n + 5),
+  .plans-grid > :nth-child(n + 5),
+  .notes-grid > :nth-child(n + 5),
+  .snippets-grid > :nth-child(n + 5),
+  .dashboard-widgets > :nth-child(n + 5) { animation-delay: 160ms; }
+
+  /* Backlog: linha responde ao mouse sem deslocar o conteúdo vizinho. */
+  .backlog-item {
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      transform 180ms var(--ease-spring);
+  }
+
+  .backlog-item:hover {
+    transform: translateX(2px);
+  }
+
+  .backlog-item-actions {
+    opacity: 0.55;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  .backlog-item:hover .backlog-item-actions,
+  .backlog-item:focus-within .backlog-item-actions {
+    opacity: 1;
+  }
+
+  /* Board: coluna com vidro leve e cartão que se destaca no hover. */
+  .board-column {
+    background: linear-gradient(180deg, rgb(18 27 44 / 72%), rgb(13 20 34 / 72%));
+    backdrop-filter: blur(10px) saturate(1.25);
+    -webkit-backdrop-filter: blur(10px) saturate(1.25);
+  }
+
+  /* Busca global: resultados como painel flutuante de vidro. */
+  .global-results {
+    background: var(--glass);
+    backdrop-filter: blur(16px) saturate(1.35);
+    -webkit-backdrop-filter: blur(16px) saturate(1.35);
+    box-shadow: 0 18px 44px rgb(0 0 0 / 42%);
+    animation: card-enter 200ms var(--ease-out) both;
+  }
+
+  /* Chips e prioridades: leitura rápida com leve relevo. */
+  .chip,
+  .priority {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
+  }
+
+  /* Progresso com brilho discreto, sem animação contínua. */
+  .goal-track > *,
+  .progress-track > * {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 22%), transparent 55%);
+  }
+
+  /* Foco de teclado mais refinado, mantendo visibilidade total. */
+  :focus-visible {
+    outline: 2px solid rgb(56 189 248 / 75%);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgb(56 189 248 / 14%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-grid > *,
+  .projects-grid > *,
+  .plans-grid > *,
+  .notes-grid > *,
+  .snippets-grid > *,
+  .dashboard-widgets > *,
+  .global-results {
+    animation: none;
+  }
+
+  .space-row:hover,
+  .backlog-item:hover,
+  .metric-card:hover,
+  .project-card:hover,
+  .plan-card:hover,
+  .note-card:hover,
+  .snippet-card:hover,
+  .task-card:hover,
+  .primary-button:hover:not(:disabled),
+  .install-button:hover:not(:disabled),
+  .auth-submit:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .edit-space,
+  .delete-space,
+  .backlog-item-actions {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Redesign completo (v1.3.0) — liberdade total do Pedro               */
+/* Mesmo app, mesmas funcionalidades, comportamento e dados intactos.  */
+/* Nova linguagem visual: espaço profundo com aurora azul/violeta,     */
+/* superfícies de vidro flutuantes, cantos generosos, tipografia com   */
+/* presença e motion discreto. Referências: Apple (acabamento),        */
+/* Superhuman (velocidade e foco), Notion (clareza), Pass (vidro e     */
+/* gradiente). Sem WebGL: GPU só em transform/opacity e blur contido.  */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --bg: #070b14;
+  --bg-soft: #0c1322;
+  --panel: #101a2e;
+  --panel-strong: #16233c;
+  --border: rgb(125 170 230 / 16%);
+  --text: #f2f7ff;
+  --muted: #a7b8d4;
+  --accent: #38bdf8;
+  --accent-2: #818cf8;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --glass: rgb(13 20 36 / 72%);
+  --shadow: 0 12px 34px rgb(0 0 0 / 34%);
+}
+
+body {
+  background:
+    radial-gradient(1000px 560px at 92% -14%, rgb(14 165 233 / 18%), transparent 62%),
+    radial-gradient(860px 560px at -14% 108%, rgb(99 102 241 / 16%), transparent 62%),
+    radial-gradient(640px 420px at 52% 122%, rgb(56 189 248 / 9%), transparent 70%),
+    linear-gradient(180deg, #080d18, #070b14 42%, #060a12);
+  background-attachment: fixed;
+  letter-spacing: -0.01em;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.025em;
+}
+
+/* ---------- Estrutura: painéis flutuantes sobre a aurora ---------- */
+@media (min-width: 901px) {
+  .app-shell {
+    padding: 14px 14px 14px 0;
+    column-gap: 6px;
+  }
+
+  .sidebar {
+    top: 14px;
+    height: calc(100vh - 28px);
+    margin-left: 14px;
+    padding: 20px 14px;
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgb(19 29 50 / 78%), rgb(10 16 29 / 84%));
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: var(--shadow), inset 0 1px 0 rgb(255 255 255 / 5%);
+  }
+
+  .main-content {
+    width: min(1560px, 100%);
+    padding: 26px clamp(18px, 2.6vw, 40px) 48px;
+  }
+
+  .page-header {
+    margin-bottom: 22px;
+  }
+
+  .page-header h1 {
+    font-size: clamp(2rem, 3.2vw, 2.9rem);
+    line-height: 1.05;
+    font-weight: 800;
+  }
+}
+
+.brand-mark {
+  border-radius: 13px;
+  background: linear-gradient(140deg, #38bdf8, #6366f1);
+  box-shadow: 0 10px 24px rgb(56 120 248 / 38%), inset 0 1px 0 rgb(255 255 255 / 35%);
+}
+
+.header-symbol {
+  border-radius: 16px;
+}
+
+.eyebrow {
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+
+/* ---------- Abas em pílula de vidro ---------- */
+.view-tabs {
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--glass);
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 28%);
+}
+
+.view-tabs button {
+  border-radius: 999px;
+  padding-inline: 16px;
+}
+
+.view-tabs button::after {
+  display: none;
+}
+
+.view-tabs button[aria-selected="true"] {
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgb(56 120 248 / 40%), inset 0 1px 0 rgb(255 255 255 / 28%);
+}
+
+.view-tabs button:hover:not([aria-selected="true"]) {
+  background: rgb(125 170 230 / 12%);
+  color: var(--text);
+}
+
+/* ---------- Superfícies ---------- */
+.content-card,
+.metric-card,
+.project-card,
+.plan-card,
+.note-card,
+.snippet-card,
+.task-card,
+.github-card,
+.backup-box,
+.user-box,
+.install-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 4%), transparent 46%),
+    linear-gradient(180deg, rgb(20 31 53 / 88%), rgb(13 21 38 / 92%));
+  box-shadow: var(--shadow), inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+.metric-card {
+  padding: 20px;
+}
+
+.metric-card strong {
+  font-size: 2.15rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background: linear-gradient(92deg, #e0f2fe, #7dd3fc 55%, #a5b4fc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.board-column {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgb(19 29 50 / 66%), rgb(11 18 32 / 78%));
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+}
+
+.backlog-item {
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(22 34 58 / 72%), rgb(14 22 39 / 82%));
+}
+
+.chip,
+.priority,
+.count-badge {
+  border-radius: 999px;
+  padding-inline: 10px;
+}
+
+.empty-state,
+.global-empty {
+  border: 1px dashed rgb(125 170 230 / 30%);
+  border-radius: var(--radius);
+  background: rgb(56 120 248 / 5%);
+}
+
+/* ---------- Controles ---------- */
+button {
+  border-radius: 999px;
+}
+
+.primary-button,
+.install-button,
+.auth-submit {
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  border: none;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgb(56 120 248 / 36%), inset 0 1px 0 rgb(255 255 255 / 30%);
+}
+
+.primary-button:hover:not(:disabled),
+.install-button:hover:not(:disabled),
+.auth-submit:hover:not(:disabled) {
+  box-shadow: 0 14px 30px rgb(56 120 248 / 46%), inset 0 1px 0 rgb(255 255 255 / 30%);
+}
+
+.secondary-button {
+  border: 1px solid var(--border);
+  background: rgb(125 170 230 / 8%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: rgb(125 170 230 / 15%);
+}
+
+input,
+select,
+textarea {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgb(7 12 22 / 72%);
+  color: var(--text);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgb(167 184 212 / 62%);
+}
+
+.space-row {
+  border-radius: 14px;
+}
+
+.space-row.active {
+  background: linear-gradient(90deg, rgb(14 165 233 / 20%), rgb(99 102 241 / 14%));
+  box-shadow: inset 2px 0 0 var(--accent), 0 6px 18px rgb(0 0 0 / 24%);
+}
+
+.space-symbol,
+.mini-symbol {
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 24%), 0 5px 14px rgb(0 0 0 / 30%);
+}
+
+.global-search input {
+  border-radius: 999px;
+  padding-inline: 18px;
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+}
+
+.global-results {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.snippet-code,
+.markdown-body pre {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgb(4 8 16 / 82%);
+}
+
+.goal-track,
+.progress-track {
+  border-radius: 999px;
+  background: rgb(125 170 230 / 14%);
+  overflow: hidden;
+}
+
+.goal-track > *,
+.progress-track > * {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #818cf8);
+}
+
+/* Interruptores e foco no novo acabamento. */
+:focus-visible {
+  outline: 2px solid rgb(56 189 248 / 80%);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgb(56 189 248 / 15%);
+}
+
+/* ---------- Login e boas-vindas: momento de destaque ---------- */
+.auth-panel,
+.welcome-panel {
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background:
+    linear-gradient(165deg, rgb(56 120 248 / 14%), transparent 48%),
+    var(--glass);
+  backdrop-filter: blur(20px) saturate(1.45);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 48%), inset 0 1px 0 rgb(255 255 255 / 7%);
+}
+
+.auth-tabs {
+  border-radius: 999px;
+  background: rgb(7 12 22 / 66%);
+  padding: 5px;
+}
+
+.auth-tabs button {
+  border-radius: 999px;
+}
+
+.auth-tabs button.active,
+.auth-tabs button[aria-selected="true"] {
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgb(56 120 248 / 38%);
+}
+
+/* ---------- Celular: mesma linguagem, legibilidade intacta ---------- */
+@media (max-width: 900px) {
+  .brand {
+    border-bottom: 1px solid var(--border);
+    background: var(--glass);
+  }
+
+  .page-header h1 {
+    font-size: clamp(1.7rem, 7vw, 2.2rem);
+    line-height: 1.08;
+    font-weight: 800;
+  }
+
+  .metric-card {
+    padding: 16px;
+  }
+
+  .metric-card strong {
+    font-size: 1.85rem;
+  }
+
+  .board-column {
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark,
+  .space-row,
+  .backlog-item {
+    transition: none;
+  }
+}
