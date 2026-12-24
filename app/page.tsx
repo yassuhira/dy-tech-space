@@ -512,6 +512,41 @@ export default function HomePage() {
   const [view, setView] = useState<View>("dashboard");
   const [showSpaceForm, setShowSpaceForm] = useState(false);
 
+  // Troca de aba com View Transitions quando o navegador suporta:
+  // a tela nova entra com um fade/deslize curto, sem travar o uso.
+  // Sem suporte ou com movimento reduzido, troca direto como antes.
+  function changeView(next: View) {
+    if (next === view) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => void;
+    };
+    if (!reduced && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(() => setView(next));
+    } else {
+      setView(next);
+    }
+  }
+
+  // No celular a navegação é uma barra inferior rolável: mantém a
+  // aba ativa visível no centro dela ao trocar de área.
+  useEffect(() => {
+    if (window.innerWidth > 900) return;
+    const active = document.querySelector<HTMLButtonElement>(
+      ".view-tabs button.active",
+    );
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    active?.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }, [view]);
+
   // Largura da barra lateral: arrastável na borda direita e lembrada
   // neste aparelho. Começa no padrão e restaura o valor salvo ao abrir.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
@@ -4088,7 +4123,7 @@ export default function HomePage() {
                         (event.key === "ArrowRight" ? 1 : -1) +
                         VIEW_TABS.length) %
                       VIEW_TABS.length;
-              setView(VIEW_TABS[next].view);
+              changeView(VIEW_TABS[next].view);
               const buttons =
                 event.currentTarget.querySelectorAll<HTMLButtonElement>(
                   '[role="tab"]',
@@ -4104,7 +4139,7 @@ export default function HomePage() {
                 aria-selected={view === tab.view}
                 tabIndex={view === tab.view ? 0 : -1}
                 className={view === tab.view ? "active" : ""}
-                onClick={() => setView(tab.view)}
+                onClick={() => changeView(tab.view)}
               >
                 {tab.label}
               </button>
