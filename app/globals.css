@@ -4741,3 +4741,131 @@ textarea::placeholder {
     transition: none;
   }
 }
+
+/* ---------- Caixa da conta: hierarquia e ações bem visíveis ---------- */
+.user-box {
+  gap: 0;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.user-box .user-email {
+  display: block;
+  min-width: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.user-box small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.user-box small::before {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 0 4px rgb(52 211 153 / 13%);
+  content: "";
+}
+
+.user-box > .reset-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgb(125 170 230 / 9%);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.user-box > .reset-button + .reset-button {
+  margin-top: 8px;
+}
+
+.user-box > .reset-button:hover {
+  border-color: rgb(125 211 252 / 45%);
+  background: rgb(125 170 230 / 16%);
+  color: #ffffff;
+}
+
+.user-box > .reset-button:active {
+  transform: scale(0.985);
+}
+
+.user-box > .delete-account-button {
+  border-color: rgb(251 113 133 / 34%);
+  background: rgb(251 113 133 / 8%);
+  color: #fda4af;
+}
+
+.user-box > .delete-account-button:hover {
+  border-color: rgb(251 113 133 / 58%);
+  background: rgb(251 113 133 / 15%);
+  color: #ffe4e6;
+}
+
+.user-box .delete-account-form {
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+}
+
+.user-box .delete-account-form input {
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 12px;
+}
+
+@media (max-width: 900px) {
+  .user-box {
+    padding: 16px;
+  }
+
+  .user-box .user-email {
+    font-size: 1rem;
+  }
+
+  .user-box small {
+    font-size: 0.88rem;
+  }
+
+  .user-box > .reset-button {
+    min-height: 48px;
+    font-size: 0.94rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-box > .reset-button {
+    transition: none;
+  }
+}
