@@ -4869,3 +4869,36 @@ textarea::placeholder {
     transition: none;
   }
 }
+
+/* DY Paisagens v1.4.0 — temas próprios, claro/escuro */
+:root{--danger:#dc2626;--success:#15803d;--warning:#b45309}
+html[data-theme="praia"][data-mode="light"]{color-scheme:light;--bg:#f6ead8;--bg-soft:#fff7e8;--panel:#fffaf0;--panel-strong:#ffefd6;--border:rgb(146 98 55/.22);--text:#17323a;--muted:#5d6f6d;--accent:#0e9594;--accent-2:#ff7a59;--accent-strong:#087f7e;--glass:rgb(255 250 240/.82);--surface:rgb(255 252 245/.92);--input:#fffdf8;--shadow:0 14px 34px rgb(126 82 38/.16);--sky:#bdeef0;--sun:#ffb454;--water:#35b8b2;--ground:#f2cf9b;--detail:#28736b;--bloom:#ff9d76}
+html[data-theme="praia"][data-mode="dark"]{color-scheme:dark;--bg:#08272d;--bg-soft:#0b333a;--panel:#0e3a40;--panel-strong:#134a4d;--border:rgb(126 225 211/.2);--text:#f4fbf7;--muted:#b7d2ca;--accent:#2dd4bf;--accent-2:#fb8b67;--accent-strong:#14b8a6;--glass:rgb(9 45 50/.82);--surface:rgb(13 55 59/.92);--input:rgb(5 31 36/.78);--shadow:0 16px 38px rgb(0 0 0/.38);--sky:#0d4b55;--sun:#ffb454;--water:#159a96;--ground:#8a6844;--detail:#8ee8d8;--bloom:#fb8b67}
+html[data-theme="mata"][data-mode="light"]{color-scheme:light;--bg:#eef3df;--bg-soft:#f8fbf0;--panel:#fbfdf4;--panel-strong:#e7efcf;--border:rgb(74 105 55/.24);--text:#1d3320;--muted:#5d7160;--accent:#4d9b47;--accent-2:#d9a441;--accent-strong:#357a36;--glass:rgb(251 253 244/.84);--surface:rgb(252 254 247/.94);--input:#fffffb;--shadow:0 14px 34px rgb(58 91 43/.16);--sky:#d9efc2;--sun:#f2c14e;--water:#78ad62;--ground:#47763f;--detail:#315c32;--bloom:#d9a441}
+html[data-theme="mata"][data-mode="dark"]{color-scheme:dark;--bg:#0c1d12;--bg-soft:#122819;--panel:#17331f;--panel-strong:#1e4228;--border:rgb(154 214 145/.2);--text:#f0f8ea;--muted:#b9cfb1;--accent:#74c365;--accent-2:#e3b34e;--accent-strong:#4d9b47;--glass:rgb(18 43 26/.84);--surface:rgb(23 51 31/.94);--input:rgb(7 24 13/.78);--shadow:0 16px 38px rgb(0 0 0/.4);--sky:#173d27;--sun:#f2c14e;--water:#2e6b3e;--ground:#1d4728;--detail:#a9dd97;--bloom:#e3b34e}
+html[data-theme="ipe"][data-mode="light"]{color-scheme:light;--bg:#fbf0e8;--bg-soft:#fff8f1;--panel:#fffaf5;--panel-strong:#ffe7d6;--border:rgb(154 91 72/.22);--text:#3b2530;--muted:#77616a;--accent:#d95d8f;--accent-2:#f2b33d;--accent-strong:#bd4074;--glass:rgb(255 250 245/.84);--surface:rgb(255 251 247/.94);--input:#fffefa;--shadow:0 14px 34px rgb(150 79 83/.16);--sky:#ffe3c2;--sun:#f6b73c;--water:#ef9fbc;--ground:#d9b48f;--detail:#6b4a3a;--bloom:#ef7fae}
+html[data-theme="ipe"][data-mode="dark"]{color-scheme:dark;--bg:#24141f;--bg-soft:#2f1a29;--panel:#382032;--panel-strong:#482a3e;--border:rgb(244 164 196/.2);--text:#fff5f7;--muted:#d8bcc6;--accent:#f27da9;--accent-2:#f6b73c;--accent-strong:#d95d8f;--glass:rgb(49 28 43/.84);--surface:rgb(56 32 50/.94);--input:rgb(31 17 27/.78);--shadow:0 16px 38px rgb(0 0 0/.42);--sky:#4a2b3d;--sun:#f6b73c;--water:#8f4668;--ground:#5d4034;--detail:#f4c7a1;--bloom:#f27da9}
+body{background:radial-gradient(900px 520px at 92% -12%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 62%),radial-gradient(800px 540px at -12% 108%,color-mix(in srgb,var(--accent-2) 22%,transparent),transparent 62%),linear-gradient(180deg,var(--bg-soft),var(--bg));color:var(--text)}
+.sidebar{background:linear-gradient(180deg,var(--glass),var(--surface))!important}
+.brand-mark{background:linear-gradient(140deg,var(--accent),var(--accent-2));box-shadow:0 10px 24px color-mix(in srgb,var(--accent) 38%,transparent)}
+.content-card,.metric-card,.project-card,.plan-card,.note-card,.snippet-card,.task-card,.github-card,.backup-box,.user-box,.install-box,.board-column,.backlog-item,.auth-panel,.welcome-panel{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 5%,transparent),transparent 48%),var(--surface);border-color:var(--border);color:var(--text);box-shadow:var(--shadow)}
+.metric-card strong{background:linear-gradient(92deg,var(--text),var(--accent) 58%,var(--accent-2));-webkit-background-clip:text;background-clip:text}
+.primary-button,.install-button,.auth-submit,.view-tabs button[aria-selected="true"],.auth-tabs button.active,.auth-tabs button[aria-selected="true"]{background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 10px 24px color-mix(in srgb,var(--accent) 38%,transparent),inset 0 1px 0 rgb(255 255 255/.3);color:#fff}
+.secondary-button,.icon-button,.global-results{background:var(--glass);border-color:var(--border);color:var(--text)}
+input,select,textarea,.global-search input,.auth-tabs{background:var(--input);border-color:var(--border);color:var(--text)}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+.space-row.active{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 22%,transparent),color-mix(in srgb,var(--accent-2) 16%,transparent));box-shadow:inset 2px 0 0 var(--accent)}
+.goal-track,.progress-track{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.goal-track>*,.progress-track>*{background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.theme-picker{overflow:hidden;margin:14px 0;border:1px solid var(--border);border-radius:20px;background:var(--surface);box-shadow:var(--shadow)}
+.theme-landscape{display:block;width:100%;height:76px}
+.landscape-sky{fill:var(--sky)}.landscape-sun{fill:var(--sun)}.landscape-water{fill:var(--water)}.landscape-ground{fill:var(--ground)}.landscape-bloom{fill:var(--bloom);opacity:.92}
+.landscape-detail{fill:none;stroke:var(--detail);stroke-width:5;stroke-linecap:round}
+.theme-picker-body{padding:12px}.theme-picker-heading{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px;color:var(--text)}
+.theme-picker-heading span{color:var(--muted);font-size:.8rem}.theme-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.theme-options+.theme-options{margin-top:6px}.theme-mode{grid-template-columns:1fr 1fr}
+.theme-options button{min-height:40px;border:1px solid var(--border);border-radius:999px;background:var(--glass);color:var(--text);font-weight:700}
+.theme-options button.active{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border-color:transparent;box-shadow:0 7px 18px color-mix(in srgb,var(--accent) 35%,transparent)}
+.form-error,.backup-error{color:var(--danger)}.backup-ok{color:var(--success)}
+@media(max-width:900px){.theme-landscape{height:64px}.theme-options button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.theme-options button{transition:none}}

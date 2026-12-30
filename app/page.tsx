@@ -8,6 +8,7 @@ import {
   matchesDeleteConfirmation,
 } from "@/lib/account";
 import InstallAppButton from "@/components/InstallAppButton";
+import ThemePicker from "@/components/ThemePicker";
 import * as cloud from "@/lib/cloud";
 import { emptyState } from "@/lib/empty-state";
 import { normalizeExternalUrl } from "@/lib/links";
@@ -3653,6 +3654,7 @@ export default function HomePage() {
         </div>
 
         <InstallAppButton />
+        <ThemePicker />
 
         <div className="sidebar-heading">
           <span>Espaços</span>
