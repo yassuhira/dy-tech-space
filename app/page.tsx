@@ -65,10 +65,14 @@ import {
 import {
   SPACE_NAME_MAX_LENGTH,
   displaySpaceSymbol,
-  isGenericSpaceSymbol,
   normalizeSpaceSymbol,
   validateSpaceName,
 } from "@/lib/spaces";
+import {
+  SPACES_HOME_OPEN_ON_ENTRY,
+  shouldShowSpacesHome,
+  spaceCardCounts,
+} from "@/lib/spaces-home";
 import {
   DASHBOARD_METRICS,
   DASHBOARD_WIDGETS,
@@ -517,6 +521,11 @@ export default function HomePage() {
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [showSpaceForm, setShowSpaceForm] = useState(false);
+  // Ao abrir/logar, a primeira tela é a grade de espaços em quadrados.
+  // Escolher um espaço fecha a grade; clicar na marca abre de novo.
+  const [spacesHomeOpen, setSpacesHomeOpen] = useState(
+    SPACES_HOME_OPEN_ON_ENTRY,
+  );
 
   // Troca de aba com View Transitions quando o navegador suporta:
   // a tela nova entra com um fade/deslize curto, sem travar o uso.
@@ -636,7 +645,7 @@ export default function HomePage() {
     sidebarMotionTimerRef.current = window.setTimeout(() => {
       setSidebarMotion("idle");
       sidebarMotionTimerRef.current = null;
-    }, 760);
+    }, 680);
     window.requestAnimationFrame(() => {
       if (nextCollapsed) {
         sidebarBubbleButtonRef.current?.focus({ preventScroll: true });
@@ -908,6 +917,7 @@ export default function HomePage() {
           setPasswordRecovery(true);
           setLoaded(true);
         } else if (event === "SIGNED_IN") {
+          setSpacesHomeOpen(SPACES_HOME_OPEN_ON_ENTRY);
           setLoaded(false);
           void loadForUser(sessionUser.id);
         }
@@ -917,6 +927,7 @@ export default function HomePage() {
         setState(emptyState);
         setImportCandidate(null);
         setView("dashboard");
+        setSpacesHomeOpen(SPACES_HOME_OPEN_ON_ENTRY);
         setLoaded(true);
       }
     });
@@ -1825,7 +1836,20 @@ export default function HomePage() {
       setShowSpaceForm(false);
     }
     resetSpaceScopedUi();
+    setSpacesHomeOpen(false);
     setState((current) => ({ ...current, selectedSpaceId: spaceId }));
+  }
+
+  /** Marca clicável: volta para a grade de espaços em quadrados. */
+  function openSpacesHome() {
+    setSpacesHomeOpen(true);
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  /** Botão "Criar mais" da grade: abre o formulário de novo espaço nela. */
+  function startCreateSpaceFromHome() {
+    resetSpaceForm();
+    setShowSpaceForm(true);
   }
 
   function resetSpaceForm() {
@@ -1905,6 +1929,7 @@ export default function HomePage() {
     syncCloud((userId) => cloud.insertSpace(userId, space));
     resetSpaceForm();
     setShowSpaceForm(false);
+    setSpacesHomeOpen(false);
     setView("dashboard");
     savingSpaceRef.current = false;
   }
@@ -3311,7 +3336,7 @@ export default function HomePage() {
                     >
                       <span
                         className="mini-symbol"
-                        style={{ backgroundColor: space?.color }}
+                        style={{ "--space-color": space?.color } as CSSProperties}
                         aria-hidden="true"
                       >
                         {space ? displaySpaceSymbol(space) : ""}
@@ -3651,7 +3676,7 @@ export default function HomePage() {
         <button type="submit" className="primary-button">
           {submitLabel}
         </button>
-        {editingSpaceId && (
+        {(editingSpaceId || state.spaces.length > 0) && (
           <button
             type="button"
             className="secondary-button"
@@ -3660,7 +3685,7 @@ export default function HomePage() {
               setShowSpaceForm(false);
             }}
           >
-            Cancelar edição
+            {editingSpaceId ? "Cancelar edição" : "Cancelar"}
           </button>
         )}
       </form>
@@ -3726,13 +3751,21 @@ export default function HomePage() {
       </button>
       <aside className="sidebar" id="barra-lateral">
         <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            DY
-          </div>
-          <div className="brand-text">
-            <strong>DY Tech Space</strong>
-            <span>Seu espaço, suas regras</span>
-          </div>
+          <button
+            type="button"
+            className="brand-home-button"
+            onClick={openSpacesHome}
+            aria-label="Ver todos os espaços"
+            title="Ver todos os espaços"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              DY
+            </span>
+            <span className="brand-text">
+              <strong>DY Tech Space</strong>
+              <span>Seu espaço, suas regras</span>
+            </span>
+          </button>
           <button
             ref={sidebarCollapseButtonRef}
             type="button"
@@ -3797,7 +3830,7 @@ export default function HomePage() {
                 >
                   <span
                     className="space-symbol"
-                    style={{ backgroundColor: space.color }}
+                    style={{ "--space-color": space.color } as CSSProperties}
                     aria-hidden="true"
                   >
                     {displaySpaceSymbol(space)}
@@ -3831,6 +3864,7 @@ export default function HomePage() {
         </nav>
 
         {showSpaceForm &&
+          !shouldShowSpacesHome(state.spaces.length, spacesHomeOpen) &&
           renderSpaceForm({
             heading: editingSpaceId ? "Editar espaço" : "Novo espaço",
             submitLabel: editingSpaceId
@@ -4144,23 +4178,101 @@ export default function HomePage() {
               quiser, cada um com as próprias abas de trabalho.
             </p>
           </section>
+        ) : shouldShowSpacesHome(state.spaces.length, spacesHomeOpen) ? (
+          <section className="spaces-home" aria-label="Seus espaços">
+            <header className="spaces-home-header">
+              <div>
+                <p className="eyebrow">Seus espaços</p>
+                <h1>Escolha um espaço</h1>
+                <p>
+                  Toque num quadrado para entrar. Para voltar aqui, clique em
+                  DY Tech Space no topo da barra.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="primary-button spaces-home-create"
+                onClick={startCreateSpaceFromHome}
+                aria-expanded={showSpaceForm && !editingSpaceId}
+              >
+                + Criar mais
+              </button>
+            </header>
+
+            {showSpaceForm &&
+              renderSpaceForm({
+                heading: editingSpaceId ? "Editar espaço" : "Novo espaço",
+                submitLabel: editingSpaceId
+                  ? "Salvar alterações"
+                  : "Criar espaço",
+                className: "spaces-home-form",
+              })}
+
+            <div className="spaces-grid">
+              {state.spaces.map((space) => {
+                const counts = spaceCardCounts(
+                  space.id,
+                  state.tasks,
+                  state.projects,
+                  state.plans,
+                );
+                const current = space.id === selectedSpace.id;
+                return (
+                  <button
+                    type="button"
+                    key={space.id}
+                    className={`space-card${current ? " current" : ""}`}
+                    onClick={() => selectSpace(space.id)}
+                    aria-label={`Entrar no espaço ${space.name}`}
+                  >
+                    <span className="space-card-top">
+                      <span
+                        className="space-symbol space-card-symbol"
+                        style={
+                          { "--space-color": space.color } as CSSProperties
+                        }
+                        aria-hidden="true"
+                      >
+                        {displaySpaceSymbol(space)}
+                      </span>
+                      {current && (
+                        <span className="space-card-current">Atual</span>
+                      )}
+                    </span>
+                    <strong>{space.name}</strong>
+                    <span className="space-card-description">
+                      {space.description}
+                    </span>
+                    <span className="space-card-counts">
+                      <span>{counts.openTasks} tarefa(s) aberta(s)</span>
+                      <span>{counts.projects} projeto(s)</span>
+                      <span>{counts.plans} trilha(s)</span>
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="space-card space-card-create"
+                onClick={startCreateSpaceFromHome}
+                aria-label="Criar mais um espaço"
+              >
+                <span className="space-card-plus" aria-hidden="true">
+                  +
+                </span>
+                <strong>Criar mais</strong>
+                <span className="space-card-description">
+                  Um espaço novo, do seu jeito.
+                </span>
+              </button>
+            </div>
+          </section>
         ) : (
           <>
         <header className="page-header">
           <div>
             <p className="eyebrow">Espaço selecionado</p>
-            <h1>
-              {!isGenericSpaceSymbol(selectedSpace) && (
-                <span
-                  className="header-symbol"
-                  style={{ backgroundColor: selectedSpace.color }}
-                  aria-hidden="true"
-                >
-                  {displaySpaceSymbol(selectedSpace)}
-                </span>
-              )}
-              {selectedSpace.name}
-            </h1>
+            <h1>{selectedSpace.name}</h1>
             <p>{selectedSpace.description}</p>
           </div>
           <div className="header-actions">

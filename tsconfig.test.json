@@ -29,6 +29,7 @@
     "lib/sidebar.ts",
     "lib/search.ts",
     "lib/spaces.ts",
+    "lib/spaces-home.ts",
     "lib/study.ts",
     "lib/types.ts",
     "lib/work-items.ts",
