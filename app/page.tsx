@@ -51,16 +51,21 @@ import {
 } from "@/lib/markdown";
 import { matchesSearch, normalizeSearchText } from "@/lib/search";
 import {
+  SIDEBAR_COLLAPSED_STORAGE_KEY,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_WIDTH_STORAGE_KEY,
+  parseSidebarCollapsed,
   parseSidebarWidth,
+  serializeSidebarCollapsed,
   sidebarWidthFromDrag,
   sidebarWidthFromKey,
 } from "@/lib/sidebar";
 import {
   SPACE_NAME_MAX_LENGTH,
+  displaySpaceSymbol,
+  isGenericSpaceSymbol,
   normalizeSpaceSymbol,
   validateSpaceName,
 } from "@/lib/spaces";
@@ -551,8 +556,16 @@ export default function HomePage() {
   // Largura da barra lateral: arrastável na borda direita e lembrada
   // neste aparelho. Começa no padrão e restaura o valor salvo ao abrir.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarMotion, setSidebarMotion] = useState<
+    "idle" | "collapsing" | "expanding"
+  >("idle");
   const [resizingSidebar, setResizingSidebar] = useState(false);
   const sidebarWidthRestoredRef = useRef(false);
+  const sidebarCollapsedRestoredRef = useRef(false);
+  const sidebarMotionTimerRef = useRef<number | null>(null);
+  const sidebarCollapseButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarBubbleButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarDragRef = useRef<{ startX: number; startWidth: number } | null>(
     null,
   );
@@ -568,6 +581,16 @@ export default function HomePage() {
       // Sem acesso ao localStorage, fica a largura padrão.
     }
     sidebarWidthRestoredRef.current = true;
+    try {
+      setSidebarCollapsed(
+        parseSidebarCollapsed(
+          window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY),
+        ),
+      );
+    } catch {
+      // Sem acesso ao localStorage, a barra começa aberta.
+    }
+    sidebarCollapsedRestoredRef.current = true;
   }, []);
 
   useEffect(() => {
@@ -581,6 +604,47 @@ export default function HomePage() {
       // Preferência visual: se não der para salvar, o app segue normal.
     }
   }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!sidebarCollapsedRestoredRef.current) return;
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_COLLAPSED_STORAGE_KEY,
+        serializeSidebarCollapsed(sidebarCollapsed),
+      );
+    } catch {
+      // Preferência visual: se não der para salvar, o app segue normal.
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(
+    () => () => {
+      if (sidebarMotionTimerRef.current !== null) {
+        window.clearTimeout(sidebarMotionTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  function toggleSidebarCollapsed() {
+    const nextCollapsed = !sidebarCollapsed;
+    setSidebarCollapsed(nextCollapsed);
+    setSidebarMotion(nextCollapsed ? "collapsing" : "expanding");
+    if (sidebarMotionTimerRef.current !== null) {
+      window.clearTimeout(sidebarMotionTimerRef.current);
+    }
+    sidebarMotionTimerRef.current = window.setTimeout(() => {
+      setSidebarMotion("idle");
+      sidebarMotionTimerRef.current = null;
+    }, 760);
+    window.requestAnimationFrame(() => {
+      if (nextCollapsed) {
+        sidebarBubbleButtonRef.current?.focus({ preventScroll: true });
+      } else {
+        sidebarCollapseButtonRef.current?.focus({ preventScroll: true });
+      }
+    });
+  }
 
   function startSidebarResize(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -1777,7 +1841,7 @@ export default function HomePage() {
     setEditingSpaceId(space.id);
     setSpaceName(space.name);
     setSpaceDescription(space.description);
-    setSpaceSymbol(space.symbol);
+    setSpaceSymbol(displaySpaceSymbol(space));
     setSpaceColor(space.color);
     setSpaceFormError("");
     setShowSpaceForm(true);
@@ -3250,7 +3314,7 @@ export default function HomePage() {
                         style={{ backgroundColor: space?.color }}
                         aria-hidden="true"
                       >
-                        {space?.symbol}
+                        {space ? displaySpaceSymbol(space) : ""}
                       </span>
                       <span>
                         <strong>{task.title}</strong>
@@ -3636,21 +3700,55 @@ export default function HomePage() {
 
   return (
     <div
-      className={`app-shell ${resizingSidebar ? "resizing-sidebar" : ""}`}
+      className={`app-shell ${resizingSidebar ? "resizing-sidebar" : ""} ${
+        sidebarCollapsed ? "sidebar-collapsed" : ""
+      } sidebar-motion-${sidebarMotion}`}
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
       <a className="skip-link" href="#conteudo-principal">
         Pular para o conteúdo
       </a>
-      <aside className="sidebar">
+      <button
+        ref={sidebarBubbleButtonRef}
+        type="button"
+        className="sidebar-bubble-button"
+        onClick={toggleSidebarCollapsed}
+        aria-label="Abrir barra lateral"
+        aria-controls="barra-lateral"
+        aria-expanded={!sidebarCollapsed}
+        title="Abrir barra lateral"
+      >
+        <span className="sidebar-menu-lines" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      </button>
+      <aside className="sidebar" id="barra-lateral">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
             DY
           </div>
-          <div>
+          <div className="brand-text">
             <strong>DY Tech Space</strong>
             <span>Seu espaço, suas regras</span>
           </div>
+          <button
+            ref={sidebarCollapseButtonRef}
+            type="button"
+            className="sidebar-collapse-button"
+            onClick={toggleSidebarCollapsed}
+            aria-label="Recolher barra lateral"
+            aria-controls="barra-lateral"
+            aria-expanded={!sidebarCollapsed}
+            title="Recolher barra lateral"
+          >
+            <span className="sidebar-menu-lines" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </button>
         </div>
 
         <InstallAppButton />
@@ -3702,7 +3800,7 @@ export default function HomePage() {
                     style={{ backgroundColor: space.color }}
                     aria-hidden="true"
                   >
-                    {space.symbol}
+                    {displaySpaceSymbol(space)}
                   </span>
                   <span className="space-text">
                     <strong>{space.name}</strong>
@@ -4052,13 +4150,15 @@ export default function HomePage() {
           <div>
             <p className="eyebrow">Espaço selecionado</p>
             <h1>
-              <span
-                className="header-symbol"
-                style={{ backgroundColor: selectedSpace.color }}
-                aria-hidden="true"
-              >
-                {selectedSpace.symbol}
-              </span>
+              {!isGenericSpaceSymbol(selectedSpace) && (
+                <span
+                  className="header-symbol"
+                  style={{ backgroundColor: selectedSpace.color }}
+                  aria-hidden="true"
+                >
+                  {displaySpaceSymbol(selectedSpace)}
+                </span>
+              )}
               {selectedSpace.name}
             </h1>
             <p>{selectedSpace.description}</p>

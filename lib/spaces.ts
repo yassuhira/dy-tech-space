@@ -54,3 +54,31 @@ export function normalizeSpaceSymbol(value: string, name: string): string {
   const typed = Array.from(value.trim()).slice(0, 2).join("").toUpperCase();
   return typed || fallbackSpaceSymbol(name);
 }
+
+/**
+ * O "DY" gravado em espaços antigos era o símbolo genérico do produto,
+ * não uma escolha do espaço. Ele só continua fazendo sentido quando as
+ * iniciais do próprio nome também são DY.
+ */
+export function isGenericSpaceSymbol(space: {
+  name: string;
+  symbol: string;
+}): boolean {
+  return (
+    space.symbol.trim().toUpperCase() === "DY" &&
+    fallbackSpaceSymbol(space.name) !== "DY"
+  );
+}
+
+/**
+ * Símbolo para mostrar na interface sem alterar o dado salvo: o genérico
+ * DY vira as iniciais do espaço; um símbolo próprio continua intacto.
+ */
+export function displaySpaceSymbol(space: {
+  name: string;
+  symbol: string;
+}): string {
+  if (isGenericSpaceSymbol(space)) return fallbackSpaceSymbol(space.name);
+  const symbol = Array.from(space.symbol.trim()).slice(0, 2).join("");
+  return symbol || fallbackSpaceSymbol(space.name);
+}

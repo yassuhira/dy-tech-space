@@ -5,7 +5,9 @@ import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
   clampSidebarWidth,
+  parseSidebarCollapsed,
   parseSidebarWidth,
+  serializeSidebarCollapsed,
   sidebarWidthFromDrag,
   sidebarWidthFromKey,
 } from "../lib/sidebar";
@@ -29,7 +31,7 @@ describe("largura da barra lateral", () => {
 
   it("arrastar para a direita aumenta e para a esquerda diminui", () => {
     assert.equal(sidebarWidthFromDrag(296, 300, 360), 356);
-    assert.equal(sidebarWidthFromDrag(296, 300, 240), 236);
+    assert.equal(sidebarWidthFromDrag(296, 300, 240), SIDEBAR_MIN_WIDTH);
     assert.equal(sidebarWidthFromDrag(296, 300, 900), SIDEBAR_MAX_WIDTH);
     assert.equal(sidebarWidthFromDrag(296, 300, 0), SIDEBAR_MIN_WIDTH);
   });
@@ -41,5 +43,22 @@ describe("largura da barra lateral", () => {
     assert.equal(sidebarWidthFromKey(296, "Home"), SIDEBAR_MIN_WIDTH);
     assert.equal(sidebarWidthFromKey(296, "End"), SIDEBAR_MAX_WIDTH);
     assert.equal(sidebarWidthFromKey(296, "Enter"), null);
+  });
+});
+
+describe("barra lateral recolhida", () => {
+  it("a largura mínima não espreme marca, temas e espaços", () => {
+    assert.equal(SIDEBAR_MIN_WIDTH, 272);
+    assert.equal(parseSidebarWidth("220"), SIDEBAR_MIN_WIDTH);
+  });
+
+  it("restaura só o estado recolhido salvo explicitamente", () => {
+    assert.equal(parseSidebarCollapsed("1"), true);
+    assert.equal(parseSidebarCollapsed("true"), true);
+    assert.equal(parseSidebarCollapsed("0"), false);
+    assert.equal(parseSidebarCollapsed(null), false);
+    assert.equal(parseSidebarCollapsed("qualquer"), false);
+    assert.equal(serializeSidebarCollapsed(true), "1");
+    assert.equal(serializeSidebarCollapsed(false), "0");
   });
 });

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  displaySpaceSymbol,
   fallbackSpaceSymbol,
+  isGenericSpaceSymbol,
   normalizeSpaceSymbol,
   validateSpaceName,
 } from "../lib/spaces";
@@ -45,5 +47,30 @@ describe("criação de espaços", () => {
     assert.equal(normalizeSpaceSymbol("ab", "Redes"), "AB");
     assert.equal(normalizeSpaceSymbol("  ", "Redes"), "R");
     assert.equal(normalizeSpaceSymbol("🚀x", "Redes"), "🚀X");
+  });
+});
+
+describe("símbolo mostrado do espaço", () => {
+  test("DY genérico vira as iniciais do espaço sem apagar símbolo próprio", () => {
+    assert.equal(isGenericSpaceSymbol({ name: "Yahino", symbol: "DY" }), true);
+    assert.equal(displaySpaceSymbol({ name: "Yahino", symbol: "DY" }), "Y");
+    assert.equal(
+      displaySpaceSymbol({ name: "Espaço pessoal", symbol: "DY" }),
+      "EP",
+    );
+    assert.equal(displaySpaceSymbol({ name: "Yahino", symbol: "🚀" }), "🚀");
+    assert.equal(displaySpaceSymbol({ name: "Yahino", symbol: "AB" }), "AB");
+  });
+
+  test("DY continua quando são as iniciais do próprio nome", () => {
+    assert.equal(
+      isGenericSpaceSymbol({ name: "Design YAML", symbol: "DY" }),
+      false,
+    );
+    assert.equal(
+      displaySpaceSymbol({ name: "Design YAML", symbol: "DY" }),
+      "DY",
+    );
+    assert.equal(displaySpaceSymbol({ name: "Redes", symbol: "" }), "R");
   });
 });

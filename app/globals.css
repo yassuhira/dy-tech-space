@@ -5163,3 +5163,297 @@ button:disabled, .customizer-move .secondary-button:disabled { opacity: 0.78; cu
   .theme-options button { min-height: 44px; }
   .task-actions button, .secondary-button { background: var(--control); color: var(--text); }
 }
+
+/* v1.4.2 — barra lateral recolhível em bolinha, com movimento de água.
+   O arrasto continua, mas a largura mínima subiu para 272px: abaixo disso
+   marca, seletor de aparência e nomes ficavam espremidos. Recolher é o
+   caminho para ganhar a tela toda no desktop; no celular nada muda. */
+.sidebar-bubble-button,
+.sidebar-collapse-button {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  .app-shell {
+    transition: grid-template-columns 620ms cubic-bezier(0.34, 1.32, 0.4, 1);
+  }
+
+  .app-shell.resizing-sidebar {
+    transition: none;
+  }
+
+  .app-shell.sidebar-collapsed {
+    grid-template-columns: 0 0 minmax(0, 1fr);
+  }
+
+  .sidebar {
+    transform-origin: 32px 32px;
+    transition:
+      transform 620ms cubic-bezier(0.34, 1.32, 0.4, 1),
+      opacity 420ms ease,
+      border-radius 620ms cubic-bezier(0.34, 1.32, 0.4, 1),
+      margin-left 620ms cubic-bezier(0.34, 1.32, 0.4, 1),
+      visibility 0s linear 0s;
+    will-change: transform, opacity;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar {
+    margin-left: 0;
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-34px, -18px) scale(0.82, 0.94) rotate(-1.5deg);
+    visibility: hidden;
+    transition:
+      transform 620ms cubic-bezier(0.34, 1.32, 0.4, 1),
+      opacity 380ms ease,
+      border-radius 620ms cubic-bezier(0.34, 1.32, 0.4, 1),
+      margin-left 620ms cubic-bezier(0.34, 1.32, 0.4, 1),
+      visibility 0s linear 620ms;
+  }
+
+  .app-shell.sidebar-motion-expanding .sidebar {
+    animation: sidebar-water-expand 720ms cubic-bezier(0.34, 1.32, 0.4, 1);
+  }
+
+  .sidebar-resize-handle {
+    transition: opacity 240ms ease, visibility 0s linear 0s;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-resize-handle {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity 200ms ease, visibility 0s linear 200ms;
+  }
+
+  .main-content {
+    transition: padding-left 620ms cubic-bezier(0.34, 1.32, 0.4, 1);
+  }
+
+  .app-shell.sidebar-collapsed .main-content {
+    padding-left: 92px;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .brand-text {
+    min-width: 0;
+  }
+
+  .brand-text strong,
+  .brand-text span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .brand-text span {
+    font-size: 0.78rem;
+  }
+
+  .sidebar-collapse-button {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    margin-left: auto;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--glass);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%);
+    transition:
+      transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      border-radius 360ms ease,
+      background-color 180ms ease;
+  }
+
+  .sidebar-collapse-button:hover {
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    background: var(--control-hover, var(--glass));
+    transform: scale(1.05) rotate(-2deg);
+  }
+
+  .sidebar-bubble-button {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    z-index: 60;
+    display: grid;
+    width: 56px;
+    height: 56px;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    background:
+      radial-gradient(circle at 30% 24%, rgb(255 255 255 / 42%), transparent 34%),
+      linear-gradient(140deg, var(--accent), var(--accent-2));
+    color: #ffffff;
+    box-shadow:
+      0 16px 34px color-mix(in srgb, var(--accent) 38%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 38%);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-18px, -12px) scale(0.52) rotate(-10deg);
+    visibility: hidden;
+    transition:
+      transform 620ms cubic-bezier(0.34, 1.45, 0.4, 1),
+      opacity 360ms ease,
+      border-radius 620ms ease,
+      visibility 0s linear 620ms;
+    will-change: transform, opacity;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-bubble-button {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    visibility: visible;
+    transition:
+      transform 620ms cubic-bezier(0.34, 1.45, 0.4, 1),
+      opacity 360ms ease,
+      border-radius 620ms ease,
+      visibility 0s linear 0s;
+  }
+
+  .app-shell.sidebar-motion-collapsing .sidebar-bubble-button {
+    animation: sidebar-water-bubble 760ms cubic-bezier(0.34, 1.45, 0.4, 1);
+  }
+
+  .sidebar-bubble-button:hover {
+    animation: sidebar-water-idle 1.8s ease-in-out infinite alternate;
+  }
+
+  .sidebar-bubble-button:focus-visible,
+  .sidebar-collapse-button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 72%, transparent);
+    outline-offset: 3px;
+  }
+
+  .sidebar-menu-lines {
+    display: grid;
+    gap: 5px;
+    justify-items: center;
+  }
+
+  .sidebar-menu-lines span {
+    display: block;
+    width: 21px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: currentColor;
+    transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .sidebar-collapse-button .sidebar-menu-lines span {
+    width: 18px;
+  }
+
+  .sidebar-bubble-button:hover .sidebar-menu-lines span:nth-child(1),
+  .sidebar-collapse-button:hover .sidebar-menu-lines span:nth-child(1) {
+    transform: translateX(-1.5px) scaleX(0.88);
+  }
+
+  .sidebar-bubble-button:hover .sidebar-menu-lines span:nth-child(2),
+  .sidebar-collapse-button:hover .sidebar-menu-lines span:nth-child(2) {
+    transform: translateX(1.5px) scaleX(1.08);
+  }
+
+  .sidebar-bubble-button:hover .sidebar-menu-lines span:nth-child(3),
+  .sidebar-collapse-button:hover .sidebar-menu-lines span:nth-child(3) {
+    transform: translateX(-1px) scaleX(0.94);
+  }
+
+  /* Na largura mínima nova, o conteúdo interno respira sem quebrar. */
+  .theme-picker-heading {
+    align-items: flex-start;
+  }
+
+  .theme-picker-heading span {
+    max-width: 96px;
+    line-height: 1.25;
+    text-align: right;
+  }
+
+  .theme-options button {
+    min-width: 0;
+    padding-inline: 6px;
+    border-radius: 16px;
+    font-size: 0.9rem;
+    line-height: 1.15;
+  }
+
+  .theme-defaults button {
+    min-height: 44px;
+    font-size: 0.88rem;
+  }
+
+  .space-text small {
+    font-size: 0.78rem;
+  }
+
+  .backup-box {
+    padding: 14px;
+  }
+}
+
+@keyframes sidebar-water-bubble {
+  0% {
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    transform: translate(-18px, -12px) scale(0.52, 0.72) rotate(-10deg);
+  }
+  46% {
+    border-radius: 62% 38% 44% 56% / 42% 62% 38% 58%;
+    transform: translate(3px, 2px) scale(1.14, 0.9) rotate(3deg);
+  }
+  72% {
+    border-radius: 42% 58% 62% 38% / 58% 42% 58% 42%;
+    transform: translate(-1px, -1px) scale(0.94, 1.07) rotate(-2deg);
+  }
+  100% {
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes sidebar-water-idle {
+  from {
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    transform: scale(1) rotate(0deg);
+  }
+  to {
+    border-radius: 58% 42% 44% 56% / 44% 58% 42% 56%;
+    transform: scale(1.045, 0.975) rotate(1.5deg);
+  }
+}
+
+@keyframes sidebar-water-expand {
+  0% {
+    border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
+    transform: translate(-26px, -10px) scale(0.9, 0.97) rotate(-1deg);
+  }
+  55% {
+    border-radius: 34px 20px 28px 20px / 24px 30px 22px 28px;
+    transform: translate(3px, 1px) scale(1.012, 0.995) rotate(0.25deg);
+  }
+  100% {
+    border-radius: 24px;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .app-shell .sidebar,
+  .app-shell .main-content,
+  .sidebar-bubble-button,
+  .sidebar-collapse-button,
+  .sidebar-menu-lines span {
+    animation: none !important;
+    transition: none !important;
+  }
+}

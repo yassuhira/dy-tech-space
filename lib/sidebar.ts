@@ -8,15 +8,27 @@
 
 /** Largura padrão: o nome dos espaços respira sem roubar a tela. */
 export const SIDEBAR_DEFAULT_WIDTH = 296;
-export const SIDEBAR_MIN_WIDTH = 220;
+export const SIDEBAR_MIN_WIDTH = 272;
 export const SIDEBAR_MAX_WIDTH = 420;
 
 /** Passo das setas do teclado (com Shift, o passo é maior). */
 export const SIDEBAR_KEYBOARD_STEP = 16;
 export const SIDEBAR_KEYBOARD_LARGE_STEP = 48;
 
-/** Chave da preferência no localStorage deste aparelho. */
+/** Chaves das preferências no localStorage deste aparelho. */
 export const SIDEBAR_WIDTH_STORAGE_KEY = "dy-tech-space:sidebar-width";
+export const SIDEBAR_COLLAPSED_STORAGE_KEY =
+  "dy-tech-space:sidebar-collapsed";
+
+/** Lê o estado recolhido salvo; qualquer valor inesperado abre a barra. */
+export function parseSidebarCollapsed(raw: string | null): boolean {
+  return raw === "1" || raw === "true";
+}
+
+/** Serializa o estado recolhido de forma curta e estável. */
+export function serializeSidebarCollapsed(collapsed: boolean): string {
+  return collapsed ? "1" : "0";
+}
 
 /** Mantém a largura dentro dos limites, sempre como inteiro. */
 export function clampSidebarWidth(width: number): number {
