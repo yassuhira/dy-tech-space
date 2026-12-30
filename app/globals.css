@@ -4902,3 +4902,264 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .form-error,.backup-error{color:var(--danger)}.backup-ok{color:var(--success)}
 @media(max-width:900px){.theme-landscape{height:64px}.theme-options button{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.theme-options button{transition:none}}
+
+/* v1.4.1 — contraste dos temas e opções Padrão claro/escuro.
+   Componentes antigos tinham cores fixas do visual escuro original;
+   esta camada faz superfícies, controles e chips acompanharem tema/modo. */
+html[data-mode="light"] {
+  --danger: #b42318; --danger-bg: #fff1f0; --danger-border: #eaa49d;
+  --success: #14743c; --success-bg: #e9f7ee; --success-border: #93cda9;
+  --warning: #8a5200; --warning-bg: #fff3d1; --warning-border: #ddb45f;
+  --info: #175cd3; --info-bg: #eaf2ff; --info-border: #9dbcf5;
+  --violet: #6941c6; --violet-bg: #f1ebff; --violet-border: #c9aef2;
+  --cyan: #0e7490; --cyan-bg: #e5f6fa; --cyan-border: #93cddd;
+  --code-bg: #edf3fc; --code-text: #17365d;
+}
+html[data-mode="dark"] {
+  --danger: #fda4af; --danger-bg: rgb(127 29 29 / 42%); --danger-border: rgb(253 164 175 / 58%);
+  --success: #86efac; --success-bg: rgb(20 83 45 / 46%); --success-border: rgb(134 239 172 / 52%);
+  --warning: #fcd34d; --warning-bg: rgb(113 63 18 / 46%); --warning-border: rgb(252 211 77 / 52%);
+  --info: #93c5fd; --info-bg: rgb(30 64 175 / 38%); --info-border: rgb(147 197 253 / 55%);
+  --violet: #d8b4fe; --violet-bg: rgb(88 28 135 / 40%); --violet-border: rgb(216 180 254 / 52%);
+  --cyan: #67e8f9; --cyan-bg: rgb(21 94 117 / 44%); --cyan-border: rgb(103 232 249 / 50%);
+  --code-bg: rgb(2 8 23 / 74%); --code-text: #e0f2fe;
+}
+html[data-theme="praia"][data-mode="light"] { --muted:#4f625f; --accent-text:#076f6a; --accent-2-text:#b83f24; --gradient-start:#07736e; --gradient-end:#bc4a32; }
+html[data-theme="praia"][data-mode="dark"] { --muted:#c2dcd4; --accent-text:#5eead4; --accent-2-text:#fdba9b; --gradient-start:#0f766e; --gradient-end:#c2410c; }
+html[data-theme="mata"][data-mode="light"] { --muted:#4f6352; --accent-text:#2f6b2f; --accent-2-text:#7c4d00; --gradient-start:#2f6b2f; --gradient-end:#8a5a00; }
+html[data-theme="mata"][data-mode="dark"] { --muted:#c4d8bc; --accent-text:#a7e29b; --accent-2-text:#f6cf6b; --gradient-start:#2f7d32; --gradient-end:#8a5a00; }
+html[data-theme="ipe"][data-mode="light"] { --muted:#68525d; --accent-text:#a83268; --accent-2-text:#7c4d00; --gradient-start:#ad3565; --gradient-end:#8a5a00; }
+html[data-theme="ipe"][data-mode="dark"] { --muted:#e2c8d2; --accent-text:#f9a8c9; --accent-2-text:#fcd34d; --gradient-start:#ad3565; --gradient-end:#8a5a00; }
+html[data-theme="padrao"][data-mode="light"] {
+  color-scheme: light; --bg:#eef2f7; --bg-soft:#f8fafc; --panel:#ffffff; --panel-strong:#e6edf7;
+  --border:rgb(51 75 110 / 24%); --text:#17233b; --muted:#4d5f78; --accent:#0284c7; --accent-2:#7c6cf0;
+  --accent-strong:#0369a1; --glass:rgb(255 255 255 / 88%); --surface:rgb(255 255 255 / 96%); --input:#ffffff;
+  --shadow:0 14px 34px rgb(51 75 110 / 16%); --sky:#dbeafe; --sun:#fbbf24; --water:#7dd3fc; --ground:#c7d2fe;
+  --detail:#31517d; --bloom:#a78bfa; --accent-text:#0369a1; --accent-2-text:#5543bd;
+  --gradient-start:#0369a1; --gradient-end:#5543bd;
+}
+html[data-theme="padrao"][data-mode="dark"] {
+  color-scheme: dark; --bg:#070b14; --bg-soft:#0c1322; --panel:#101a2e; --panel-strong:#18263f;
+  --border:rgb(125 170 230 / 22%); --text:#f2f7ff; --muted:#bdcce2; --accent:#38bdf8; --accent-2:#a78bfa;
+  --accent-strong:#0284c7; --glass:rgb(13 20 36 / 86%); --surface:rgb(16 26 46 / 95%); --input:rgb(7 12 22 / 82%);
+  --shadow:0 16px 38px rgb(0 0 0 / 42%); --sky:#10233f; --sun:#fbbf24; --water:#155e8a; --ground:#26365e;
+  --detail:#93c5fd; --bloom:#c4b5fd; --accent-text:#7dd3fc; --accent-2-text:#c4b5fd;
+  --gradient-start:#0369a1; --gradient-end:#6652c9;
+}
+html[data-theme] {
+  --surface-2: var(--panel-strong);
+  --control: color-mix(in srgb, var(--surface) 90%, var(--text) 10%);
+  --control-hover: color-mix(in srgb, var(--surface) 81%, var(--text) 19%);
+  --control-border: color-mix(in srgb, var(--text) 27%, transparent);
+  --placeholder: var(--muted);
+  --disabled-bg: color-mix(in srgb, var(--bg) 70%, var(--muted) 30%);
+  --disabled-text: color-mix(in srgb, var(--text) 72%, var(--bg) 28%);
+  --focus: var(--accent-text);
+}
+
+* { scrollbar-color: color-mix(in srgb, var(--accent) 62%, var(--text)) transparent; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 58%, var(--text)); background-clip: padding-box; }
+body, .brand strong, .page-header h1, .content-card, .metric-card, .project-card, .plan-card,
+.note-card, .snippet-card, .task-card, .board-column, .backlog-item, .auth-panel, .welcome-panel { color: var(--text); }
+::selection { background: color-mix(in srgb, var(--accent) 34%, transparent); color: var(--text); }
+:focus-visible { outline-color: var(--focus); box-shadow: 0 0 0 5px color-mix(in srgb, var(--focus) 18%, transparent); }
+
+label, .auth-form label, .backlog-toolbar label, .board-toolbar label, .delete-account-form label { color: var(--text); }
+.panel-form p, .content-card p, .plan-card p, .board-column header p, .brand span, .sidebar-heading,
+.space-text small, .page-header > div > p:last-child, .metric-card span, .metric-card small,
+.project-card > p, .snippet-note, .project-footer, .auth-text, .welcome-text, .welcome-note,
+.local-note, .install-hint, .install-instructions ol, .backup-box p, .backlog-summary,
+.backlog-count, .backlog-meta, .due-date, .shortcut-row span, .global-empty, .global-group button small,
+.note-excerpt, .reminder-note, .reminder-list small, .github-card-description, .github-card-note,
+.github-card-meta, .review-list small, .session-list small, .study-chart-value, .study-chart-label,
+.plan-progress-label, .empty-state, .sidebar-empty, .user-box small, .theme-picker-heading span { color: var(--muted); }
+.eyebrow, .global-group-label, .next-step span, .plan-progress-label strong, .plan-summary-list span { color: var(--accent-text); }
+a, .link-button, .auth-link, .project-link a, .study-item-meta a, .markdown-body a, .github-card-head a { color: var(--accent-text); }
+a:hover, .link-button:hover, .auth-link:hover { color: var(--text); }
+.text-button, .reset-button { color: var(--muted); }
+.text-button:hover, .reset-button:hover { color: var(--text); }
+
+/* Superfícies que ainda herdavam o fundo escuro fixo. */
+.sidebar { background: linear-gradient(180deg, var(--glass), var(--surface)) !important; color: var(--text); }
+.panel-form, .content-card, .metric-card, .project-card, .plan-card, .note-card, .snippet-card,
+.task-card, .board-column, .backlog-item, .github-card, .backup-box, .user-box, .install-box,
+.auth-panel, .welcome-panel, .theme-picker {
+  border-color: var(--border); color: var(--text);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 48%), var(--surface);
+  box-shadow: var(--shadow);
+}
+.study-items li, .review-list li, .session-list li, .plan-goal, .next-step, .customizer-list li,
+.customizer-metrics label, .install-instructions, .note-preview, .global-results {
+  border-color: var(--border); background: var(--surface-2); color: var(--text);
+}
+.upcoming-list button, .plan-summary-list li, .reminder-list button { background: var(--control); color: var(--text); }
+.customizer-list li:hover, .customizer-metrics label:hover, .upcoming-list button:hover,
+.reminder-list button:hover, .global-group button:hover, .backlog-item:hover {
+  border-color: var(--control-border); background: var(--control-hover); color: var(--text);
+}
+.customizer-metrics label:has(input:checked) {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.global-results { background: var(--surface); box-shadow: var(--shadow); }
+.global-group + .global-group { border-top-color: var(--border); }
+.empty-state, .global-empty, .sidebar-empty {
+  border-color: var(--control-border);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.metric-card strong {
+  background: linear-gradient(92deg, var(--text), var(--accent-text) 58%, var(--accent-2-text));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.progress-track, .goal-track { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.progress-track > span, .goal-track > span, .goal-track > *, .progress-track > * {
+  background: linear-gradient(90deg, var(--gradient-start), var(--gradient-end));
+}
+.study-chart-bar-track > span { background: linear-gradient(180deg, var(--gradient-end), var(--gradient-start)); }
+.study-chart-day.today .study-chart-bar-track > span { background: var(--success); }
+.study-chart-day.today .study-chart-label { color: var(--success); }
+
+/* Controles secundários: claros no modo claro, escuros no modo escuro. */
+.secondary-button, .task-actions button, .icon-button, .install-dismiss, .shortcut-row button,
+.count-badge, .theme-options button, .customizer-move .secondary-button {
+  border: 1px solid var(--control-border); background: var(--control); color: var(--text);
+}
+.secondary-button:hover:not(:disabled), .task-actions button:hover:not(:disabled),
+.icon-button:hover:not(:disabled), .install-dismiss:hover:not(:disabled),
+.shortcut-row button:hover:not(:disabled), .theme-options button:hover:not(.active) {
+  border-color: var(--accent-text); background: var(--control-hover); color: var(--text);
+}
+.primary-button, .install-button, .auth-submit, .brand-mark {
+  border-color: transparent; color: #ffffff;
+  background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--gradient-start) 36%, transparent), inset 0 1px 0 rgb(255 255 255 / 28%);
+}
+.primary-button:hover:not(:disabled), .install-button:hover:not(:disabled), .auth-submit:hover:not(:disabled) {
+  filter: brightness(1.07); color: #ffffff;
+}
+.edit-space, .delete-space, .delete-button { color: var(--muted); }
+.edit-space:hover { color: var(--accent-text); background: var(--info-bg); }
+.delete-space:hover, .delete-button:hover, .danger-button:hover {
+  color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border);
+}
+.danger-button, .backup-danger { color: var(--danger); border-color: var(--danger-border); }
+.space-button { color: var(--text); }
+.space-button:hover { background: var(--control-hover); }
+.space-row.active {
+  border-color: var(--control-border);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, var(--surface)), color-mix(in srgb, var(--accent-2) 15%, var(--surface)));
+  box-shadow: inset 2px 0 0 var(--accent-text);
+}
+.color-presets button.selected { border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Abas principais, login e editor. */
+.view-tabs, .auth-tabs, .note-editor-tabs {
+  border-color: var(--border); background: var(--glass); color: var(--text);
+}
+.view-tabs button, .auth-tabs button, .note-editor-tabs button {
+  background: transparent; color: var(--text);
+}
+.view-tabs button:hover:not([aria-selected="true"]), .auth-tabs button:hover:not(.active),
+.note-editor-tabs button:hover:not(.active) { background: var(--control-hover); color: var(--text); }
+.view-tabs button[aria-selected="true"], .view-tabs button.active,
+.auth-tabs button.active, .auth-tabs button[aria-selected="true"], .note-editor-tabs button.active {
+  border-color: transparent; color: #ffffff;
+  background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--gradient-start) 34%, transparent);
+}
+.theme-defaults { grid-template-columns: 1fr 1fr; }
+.theme-options button.active {
+  border-color: transparent; color: #ffffff;
+  background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+}
+
+/* Campos, incluindo a seta própria do select nos dois modos. */
+input, select, textarea, .global-search input, .auth-form input, .delete-account-form input {
+  border-color: var(--control-border); background-color: var(--input); color: var(--text);
+}
+input:hover, select:hover, textarea:hover { border-color: var(--accent-text); }
+input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }
+html[data-mode="light"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%233f5269' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
+html[data-mode="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23d7e3f4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
+input[type="checkbox"] { border-color: var(--control-border); background: var(--control); }
+input[type="checkbox"]::after { background: var(--muted); }
+input[type="checkbox"]:checked { border-color: transparent; background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end)); }
+input[type="checkbox"]:checked::after { background: #ffffff; }
+
+/* Chips e prioridades com fundo e texto próprios para claro/escuro. */
+.chip, .priority, .task-project { border: 1px solid var(--control-border); background: var(--control); color: var(--text); }
+.chip-area, .chip-status.status-em_andamento, .chip-sprint, .chip-review, .chip-item-type.type-estudo {
+  border-color: var(--info-border); background: var(--info-bg); color: var(--info);
+}
+.chip-type, .chip-item-type, .chip-recurrence, .task-project {
+  border-color: var(--violet-border); background: var(--violet-bg); color: var(--violet);
+}
+.task-project:hover { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 16%, var(--violet-bg)); }
+.chip-language, .chip-status.status-concluido, .chip-item-type.type-ideia, .chip-goal, .priority-baixa {
+  border-color: var(--success-border); background: var(--success-bg); color: var(--success);
+}
+.chip-status.status-pausado, .chip-item-type.type-meta, .chip-pinned, .priority-media {
+  border-color: var(--warning-border); background: var(--warning-bg); color: var(--warning);
+}
+.chip-item-type.type-bug, .chip-review.due, .priority-alta {
+  border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger);
+}
+.chip-sprint-current { border-color: var(--cyan-border); background: var(--cyan-bg); color: var(--cyan); }
+.chip-status.status-ideia, .chip-tag, .chip-github { border-color: var(--control-border); background: var(--control); color: var(--text); }
+.due-overdue { color: var(--danger); }
+.study-status.status-estudando { border-color: var(--info-border); color: var(--info); }
+.study-status.status-concluido { border-color: var(--success-border); color: var(--success); }
+.session-shortcuts .active-shortcut { border-color: var(--info-border); background: var(--info-bg); color: var(--info); }
+.backlog-item.overdue { border-color: var(--danger-border); }
+.backlog-item.done { opacity: 0.86; }
+
+/* Avisos, conta, backup e conteúdo renderizado. */
+.form-error, .auth-error, .cloud-banner-error, .backup-error {
+  border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger) !important;
+}
+.auth-notice, .cloud-banner-info, .backup-ok {
+  border-color: var(--success-border); background: var(--success-bg); color: var(--success) !important;
+}
+.cloud-banner { border-color: var(--info-border); background: var(--info-bg); color: var(--text); }
+.cloud-banner p { color: var(--text); }
+.delete-account-form { border-color: var(--danger-border); background: var(--danger-bg); }
+.delete-account-form p { color: var(--text); }
+.user-box > .reset-button {
+  border-color: var(--control-border); background: var(--control); color: var(--text);
+}
+.user-box > .reset-button:hover { border-color: var(--accent-text); background: var(--control-hover); color: var(--text); }
+.user-box > .delete-account-button { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger); }
+.user-box > .delete-account-button:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--danger-bg)); color: var(--danger); }
+.markdown-body p, .markdown-body ul, .markdown-body ol, .markdown-body blockquote { color: var(--text); }
+.markdown-body blockquote { border-left-color: var(--accent-text); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.markdown-body code { background: var(--info-bg); color: var(--info); }
+.snippet-code, .markdown-body pre, .markdown-body .markdown-code {
+  border-color: var(--border); background: var(--code-bg); color: var(--code-text);
+}
+.markdown-body .markdown-code code { background: transparent; color: inherit; }
+.project-stack span { color: var(--text); }
+.project-footer { border-top-color: var(--border); }
+.highlighted { outline-color: var(--accent-text); }
+
+/* Desabilitados continuam reconhecíveis, mas legíveis. */
+button:disabled, .customizer-move .secondary-button:disabled { opacity: 0.78; cursor: not-allowed; }
+.secondary-button:disabled, .task-actions button:disabled, .icon-button:disabled,
+.theme-options button:disabled, input:disabled, select:disabled, textarea:disabled {
+  border-color: var(--control-border); background-color: var(--disabled-bg); color: var(--disabled-text);
+}
+.primary-button:disabled, .install-button:disabled, .auth-submit:disabled {
+  background: var(--disabled-bg); color: var(--disabled-text); box-shadow: none;
+}
+.auth-link:disabled { color: var(--muted); opacity: 0.85; }
+
+@media (max-width: 900px) {
+  .brand, .view-tabs { background: var(--glass); color: var(--text); }
+  .theme-options button { min-height: 44px; }
+  .task-actions button, .secondary-button { background: var(--control); color: var(--text); }
+}

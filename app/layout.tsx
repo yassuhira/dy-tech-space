@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" data-theme="praia" data-mode="light" suppressHydrationWarning>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: "try{var p=JSON.parse(localStorage.getItem('dy-tech-space-theme')||'{}');var t=['praia','mata','ipe'].includes(p.theme)?p.theme:'praia';var m=['light','dark'].includes(p.mode)?p.mode:'light';document.documentElement.dataset.theme=t;document.documentElement.dataset.mode=m;document.documentElement.style.colorScheme=m}catch(e){}" }} />
+        <script dangerouslySetInnerHTML={{ __html: "try{var p=JSON.parse(localStorage.getItem('dy-tech-space-theme')||'{}');var t=['praia','mata','ipe','padrao'].includes(p.theme)?p.theme:'praia';var m=['light','dark'].includes(p.mode)?p.mode:'light';document.documentElement.dataset.theme=t;document.documentElement.dataset.mode=m;document.documentElement.style.colorScheme=m}catch(e){}" }} />
         {children}
         <ServiceWorkerRegister />
         <InstallPromptCapture />

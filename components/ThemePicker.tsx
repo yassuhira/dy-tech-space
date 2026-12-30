@@ -5,6 +5,9 @@ import { DEFAULT_THEME, parseThemePreference, serializeThemePreference, THEME_ST
 const OPTIONS: { value: ThemeName; label: string }[] = [
   { value: "praia", label: "Praia" }, { value: "mata", label: "Mata" }, { value: "ipe", label: "Ipê" },
 ];
+const LABELS: Record<ThemeName, string> = {
+  praia: "Praia", mata: "Mata", ipe: "Ipê", padrao: "Padrão DY",
+};
 
 function apply(p: ThemePreference) {
   document.documentElement.dataset.theme = p.theme;
@@ -14,7 +17,7 @@ function apply(p: ThemePreference) {
 
 function Landscape({ theme }: { theme: ThemeName }) {
   return (
-    <svg className="theme-landscape" viewBox="0 0 320 92" role="img" aria-label={`Paisagem do tema ${theme}`} preserveAspectRatio="none">
+    <svg className="theme-landscape" viewBox="0 0 320 92" role="img" aria-label={`Paisagem do tema ${LABELS[theme]}`} preserveAspectRatio="none">
       <rect width="320" height="92" className="landscape-sky" />
       <circle cx="258" cy="24" r="15" className="landscape-sun" />
       {theme === "praia" && <>
@@ -34,6 +37,13 @@ function Landscape({ theme }: { theme: ThemeName }) {
         <circle cx="52" cy="40" r="17" className="landscape-bloom" /><circle cx="82" cy="30" r="20" className="landscape-bloom" />
         <circle cx="108" cy="42" r="15" className="landscape-bloom" /><circle cx="238" cy="42" r="18" className="landscape-bloom" />
       </>}
+      {theme === "padrao" && <>
+        <path d="M0 64 Q72 34 146 56 T320 46 V92 H0Z" className="landscape-water" />
+        <path d="M0 80 Q104 58 204 72 T320 70 V92 H0Z" className="landscape-ground" />
+        <circle cx="70" cy="34" r="5" className="landscape-bloom" />
+        <circle cx="112" cy="22" r="3" className="landscape-bloom" />
+        <circle cx="178" cy="38" r="4" className="landscape-bloom" />
+      </>}
     </svg>
   );
 }
@@ -52,12 +62,23 @@ export default function ThemePicker() {
     <section className="theme-picker" aria-label="Aparência">
       <Landscape theme={pref.theme} />
       <div className="theme-picker-body">
-        <div className="theme-picker-heading"><strong>Aparência</strong><span>DY Paisagens</span></div>
+        <div className="theme-picker-heading"><strong>Aparência</strong><span>Paisagens e padrão</span></div>
         <div className="theme-options" role="group" aria-label="Tema">
           {OPTIONS.map((o) => (
             <button key={o.value} type="button" className={pref.theme === o.value ? "active" : ""} aria-pressed={pref.theme === o.value}
               onClick={() => choose({ ...pref, theme: o.value })}>{o.label}</button>
           ))}
+        </div>
+        <div className="theme-options theme-defaults" role="group" aria-label="Tema padrão claro ou escuro">
+          {(["light", "dark"] as ThemeMode[]).map((mode) => {
+            const active = pref.theme === "padrao" && pref.mode === mode;
+            return (
+              <button key={mode} type="button" className={active ? "active" : ""} aria-pressed={active}
+                onClick={() => choose({ theme: "padrao", mode })}>
+                {mode === "light" ? "Padrão claro" : "Padrão escuro"}
+              </button>
+            );
+          })}
         </div>
         <div className="theme-options theme-mode" role="group" aria-label="Modo claro ou escuro">
           {(["light", "dark"] as ThemeMode[]).map((mode) => (

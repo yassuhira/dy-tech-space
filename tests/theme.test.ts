@@ -9,6 +9,10 @@ test("tema padrão é Praia claro", () => {
 test("preferência válida é restaurada", () => {
   assert.deepEqual(parseThemePreference(serializeThemePreference({ theme: "ipe", mode: "dark" })), { theme: "ipe", mode: "dark" });
 });
+test("opções padrão claro e escuro são restauradas", () => {
+  assert.deepEqual(parseThemePreference('{"theme":"padrao","mode":"light"}'), { theme: "padrao", mode: "light" });
+  assert.deepEqual(parseThemePreference('{"theme":"padrao","mode":"dark"}'), { theme: "padrao", mode: "dark" });
+});
 test("valor inválido cai no padrão sem quebrar", () => {
   assert.deepEqual(parseThemePreference("lixo"), DEFAULT_THEME);
   assert.deepEqual(parseThemePreference('{"theme":"x","mode":"y"}'), DEFAULT_THEME);
